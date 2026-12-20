@@ -33,7 +33,7 @@ const PERIODE_OPTIONS: { value: KeuanganPeriodeJenis; label: string }[] = [
   { value: 'custom', label: 'Rentang Tanggal' },
 ];
 
-export function KeuanganPage() {
+export function HalamanKeuangan() {
   const [periodeJenis, setPeriodeJenis] = useState<KeuanganPeriodeJenis>('bulan');
   const [draftAwal, setDraftAwal] = useState<string>(() => getFirstDayOfMonthIsoDate());
   const [draftAkhir, setDraftAkhir] = useState<string>(() => getTodayIsoDate());
@@ -53,6 +53,19 @@ export function KeuanganPage() {
   const [pageError, setPageError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
+  const tampilRingkasanKeuangan = useCallback(
+    (ringkasanKeuangan: KeuanganData): void => {
+      setKeuangan(ringkasanKeuangan);
+      setPageError(null);
+      setValidationError(null);
+    },
+    [],
+  );
+
+  const tampilPesanError = useCallback((pesanError: string): void => {
+    setValidationError(pesanError);
+  }, []);
+
   useEffect(() => {
     let isActive = true;
 
@@ -67,9 +80,7 @@ export function KeuanganPage() {
       .then(async (keuanganRes) => {
         if (!isActive) return;
         const data = keuanganRes.data.data;
-        setKeuangan(data);
-        setPageError(null);
-        setValidationError(null);
+        tampilRingkasanKeuangan(data);
 
         try {
           const lapRes = await api.get<ApiSuccessResponse<LaporanPenjualanData>>(
@@ -100,7 +111,7 @@ export function KeuanganPage() {
           'Gagal memuat ringkasan keuangan.',
         );
         if (extracted.status === 422) {
-          setValidationError(extracted.message || 'Periode tidak valid');
+          tampilPesanError(extracted.message || 'Periode tidak valid');
         } else {
           setPageError(extracted.message);
         }
@@ -114,25 +125,31 @@ export function KeuanganPage() {
     return () => {
       isActive = false;
     };
-  }, [periodeJenis, appliedCustom, reloadNonce]);
+  }, [periodeJenis, appliedCustom, reloadNonce, tampilRingkasanKeuangan, tampilPesanError]);
 
-  const handleSelectPeriode = (next: KeuanganPeriodeJenis) => {
+  const pilihFilterPeriode = (kriteriaPeriode: KeuanganPeriodeJenis): void => {
     setValidationError(null);
     setPageError(null);
-    setPeriodeJenis(next);
-    if (next !== 'custom') {
+    setPeriodeJenis(kriteriaPeriode);
+    if (kriteriaPeriode !== 'custom') {
       setIsLoading(true);
     }
+  };
+
+  const inputRentangTanggal = (tanggalAwal: string, tanggalAkhir: string): void => {
+    setDraftAwal(tanggalAwal);
+    setDraftAkhir(tanggalAkhir);
+    if (validationError) setValidationError(null);
   };
 
   const handleApplyCustom = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!draftAwal || !draftAkhir) {
-      setValidationError('Periode tidak valid');
+      tampilPesanError('Periode tidak valid');
       return;
     }
     if (draftAkhir < draftAwal) {
-      setValidationError('Periode tidak valid');
+      tampilPesanError('Periode tidak valid');
       return;
     }
     setValidationError(null);
@@ -168,7 +185,6 @@ export function KeuanganPage() {
 
   return (
     <div className="max-w-6xl mx-auto flex flex-col gap-5">
-      {/* Header Context & Period Filter */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-[13px] leading-[18px] text-text-secondary">
@@ -193,7 +209,7 @@ export function KeuanganPage() {
               <button
                 key={opt.value}
                 type="button"
-                onClick={() => handleSelectPeriode(opt.value)}
+                onClick={() => pilihFilterPeriode(opt.value)}
                 aria-pressed={active}
                 className={`px-3 py-1.5 rounded-[6px] text-[12.5px] leading-[16px] font-semibold transition-colors ${
                   active
@@ -208,7 +224,6 @@ export function KeuanganPage() {
         </div>
       </div>
 
-      {/* Custom Date Range Form */}
       {periodeJenis === 'custom' && (
         <form
           onSubmit={handleApplyCustom}
@@ -226,10 +241,9 @@ export function KeuanganPage() {
               id="keuangan-tanggal-awal"
               type="date"
               value={draftAwal}
-              onChange={(event) => {
-                setDraftAwal(event.target.value);
-                if (validationError) setValidationError(null);
-              }}
+              onChange={(event) =>
+                inputRentangTanggal(event.target.value, draftAkhir)
+              }
               className="h-[38px] rounded-control border border-border bg-surface px-3 text-[13.5px] text-text-primary tabular-nums focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary-ring"
             />
           </div>
@@ -245,10 +259,9 @@ export function KeuanganPage() {
               id="keuangan-tanggal-akhir"
               type="date"
               value={draftAkhir}
-              onChange={(event) => {
-                setDraftAkhir(event.target.value);
-                if (validationError) setValidationError(null);
-              }}
+              onChange={(event) =>
+                inputRentangTanggal(draftAwal, event.target.value)
+              }
               className="h-[38px] rounded-control border border-border bg-surface px-3 text-[13.5px] text-text-primary tabular-nums focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary-ring"
             />
           </div>
@@ -272,7 +285,6 @@ export function KeuanganPage() {
         </form>
       )}
 
-      {/* Error Banner */}
       {pageError && (
         <div
           role="alert"
@@ -293,7 +305,6 @@ export function KeuanganPage() {
         </div>
       )}
 
-      {/* 4 Kartu Ringkasan Resmi (UC-12: Omzet, Laba, Uang Masuk, Nilai Stok) */}
       <section
         aria-label="Ringkasan keuangan"
         className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
@@ -383,7 +394,6 @@ export function KeuanganPage() {
         </article>
       </section>
 
-      {/* Komposisi Omzet: HPP vs Laba */}
       <section className="bg-surface border border-border rounded-card shadow-card p-5 flex flex-col gap-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -424,7 +434,6 @@ export function KeuanganPage() {
         </div>
       </section>
 
-      {/* Rincian Transaksi Keuangan Periode */}
       <section className="bg-surface border border-border rounded-card shadow-card overflow-hidden">
         <div className="px-5 py-4 border-b border-border-subtle flex flex-wrap items-center justify-between gap-2">
           <div>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   Eye,
@@ -19,13 +19,23 @@ import type { ApiSuccessResponse } from '../types/auth';
 import type { MetodePembayaran } from '../types/master';
 import type { PenjualanDetailItem } from '../types/transaksi';
 
-export function RiwayatPenjualanPage() {
+interface PenjualanFilterCriteria {
+  searchQuery?: string;
+  pelangganFilter?: string;
+  metodeFilter?: 'Semua' | MetodePembayaran;
+  monthFilter?: string;
+  dateFilter?: string;
+}
+
+export function HalamanRiwayatPenjualan() {
+  const navigate = useNavigate();
+
   const [penjualanList, setPenjualanList] = useState<PenjualanDetailItem[]>([]);
+  const [pelangganOptions, setPelangganOptions] = useState<[number, string][]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [pageError, setPageError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
-  // Filters (UC-10: tanggal, bulan, pelanggan + metode + pencarian)
   const [searchQuery, setSearchQuery] = useState('');
   const [pelangganFilter, setPelangganFilter] = useState('Semua');
   const [metodeFilter, setMetodeFilter] = useState<'Semua' | MetodePembayaran>(
@@ -34,6 +44,46 @@ export function RiwayatPenjualanPage() {
   const [monthFilter, setMonthFilter] = useState('');
   const [dateFilter, setDateFilter] = useState('');
 
+  const tampilRiwayatPenjualan = useCallback(
+    (
+      daftarPenjualan: PenjualanDetailItem[],
+      daftarPelanggan: [number, string][],
+    ): void => {
+      setPenjualanList(daftarPenjualan);
+      setPelangganOptions(daftarPelanggan);
+      setPageError(null);
+    },
+    [],
+  );
+
+  const tampilPesan = useCallback((pesan: string): void => {
+    setPageError(pesan);
+  }, []);
+
+  const pilihFilter = (kriteriaFilter: PenjualanFilterCriteria): void => {
+    if (kriteriaFilter.searchQuery !== undefined) {
+      setSearchQuery(kriteriaFilter.searchQuery);
+    }
+    if (kriteriaFilter.pelangganFilter !== undefined) {
+      setPelangganFilter(kriteriaFilter.pelangganFilter);
+    }
+    if (kriteriaFilter.metodeFilter !== undefined) {
+      setMetodeFilter(kriteriaFilter.metodeFilter);
+    }
+    if (kriteriaFilter.monthFilter !== undefined) {
+      setMonthFilter(kriteriaFilter.monthFilter);
+      if (kriteriaFilter.monthFilter) setDateFilter('');
+    }
+    if (kriteriaFilter.dateFilter !== undefined) {
+      setDateFilter(kriteriaFilter.dateFilter);
+      if (kriteriaFilter.dateFilter) setMonthFilter('');
+    }
+  };
+
+  const pilihTransaksi = (idPenjualan: number): void => {
+    navigate(`/penjualan/${idPenjualan}`);
+  };
+
   useEffect(() => {
     let isActive = true;
 
@@ -41,8 +91,17 @@ export function RiwayatPenjualanPage() {
       .get<ApiSuccessResponse<PenjualanDetailItem[]>>('/penjualan')
       .then((res) => {
         if (!isActive) return;
-        setPenjualanList(res.data.data ?? []);
-        setPageError(null);
+        const list = res.data.data ?? [];
+        const pelMap = new Map<number, string>();
+        for (const item of list) {
+          if (item.pelanggan) {
+            pelMap.set(item.pelanggan.id_pelanggan, item.pelanggan.nama_toko);
+          }
+        }
+        const sortedPelanggan = Array.from(pelMap.entries()).sort((a, b) =>
+          a[1].localeCompare(b[1], 'id'),
+        );
+        tampilRiwayatPenjualan(list, sortedPelanggan);
       })
       .catch((error) => {
         if (!isActive) return;
@@ -50,7 +109,7 @@ export function RiwayatPenjualanPage() {
           error,
           'Gagal memuat riwayat penjualan.',
         );
-        setPageError(extracted.message);
+        tampilPesan(extracted.message);
       })
       .finally(() => {
         if (isActive) {
@@ -61,25 +120,13 @@ export function RiwayatPenjualanPage() {
     return () => {
       isActive = false;
     };
-  }, [reloadNonce]);
+  }, [reloadNonce, tampilRiwayatPenjualan, tampilPesan]);
 
   const refreshData = useCallback(() => {
     setIsLoading(true);
     setPageError(null);
     setReloadNonce((n) => n + 1);
   }, []);
-
-  const pelangganOptions = useMemo(() => {
-    const map = new Map<number, string>();
-    for (const item of penjualanList) {
-      if (item.pelanggan) {
-        map.set(item.pelanggan.id_pelanggan, item.pelanggan.nama_toko);
-      }
-    }
-    return Array.from(map.entries()).sort((a, b) =>
-      a[1].localeCompare(b[1], 'id'),
-    );
-  }, [penjualanList]);
 
   const filteredList = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -150,16 +197,17 @@ export function RiwayatPenjualanPage() {
     Boolean(dateFilter);
 
   const resetFilters = () => {
-    setSearchQuery('');
-    setPelangganFilter('Semua');
-    setMetodeFilter('Semua');
-    setMonthFilter('');
-    setDateFilter('');
+    pilihFilter({
+      searchQuery: '',
+      pelangganFilter: 'Semua',
+      metodeFilter: 'Semua',
+      monthFilter: '',
+      dateFilter: '',
+    });
   };
 
   return (
     <div className="max-w-6xl mx-auto flex flex-col gap-5">
-      {/* Top Action Row */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[13px] leading-[18px] text-text-secondary">
           Daftar riwayat transaksi penjualan, detail alokasi FIFO, serta akses Pratinjau Nota.
@@ -174,7 +222,6 @@ export function RiwayatPenjualanPage() {
         </Link>
       </div>
 
-      {/* Error Banner */}
       {pageError && (
         <div
           role="alert"
@@ -195,7 +242,6 @@ export function RiwayatPenjualanPage() {
         </div>
       )}
 
-      {/* Summary Strip */}
       <section
         aria-label="Ringkasan riwayat penjualan"
         className="grid grid-cols-2 lg:grid-cols-4 gap-3.5"
@@ -234,7 +280,6 @@ export function RiwayatPenjualanPage() {
         </div>
       </section>
 
-      {/* Filter & Table Card */}
       <section className="bg-surface border border-border rounded-card shadow-card overflow-hidden">
         <div className="p-4 border-b border-border-subtle flex flex-wrap items-center gap-2.5">
           <div className="relative flex-1 min-w-[200px]">
@@ -245,7 +290,9 @@ export function RiwayatPenjualanPage() {
             <input
               type="search"
               value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
+              onChange={(event) =>
+                pilihFilter({ searchQuery: event.target.value })
+              }
               placeholder="Cari no nota, pelanggan, atau barang..."
               aria-label="Cari riwayat penjualan"
               className="h-[38px] w-full rounded-control border border-border bg-surface pl-9 pr-3 text-[13.5px] text-text-primary placeholder:text-text-placeholder focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary-ring"
@@ -254,7 +301,9 @@ export function RiwayatPenjualanPage() {
 
           <select
             value={pelangganFilter}
-            onChange={(event) => setPelangganFilter(event.target.value)}
+            onChange={(event) =>
+              pilihFilter({ pelangganFilter: event.target.value })
+            }
             aria-label="Filter pelanggan"
             className="h-[38px] rounded-control border border-border bg-surface px-3 text-[13px] text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary-ring"
           >
@@ -269,7 +318,9 @@ export function RiwayatPenjualanPage() {
           <select
             value={metodeFilter}
             onChange={(event) =>
-              setMetodeFilter(event.target.value as 'Semua' | MetodePembayaran)
+              pilihFilter({
+                metodeFilter: event.target.value as 'Semua' | MetodePembayaran,
+              })
             }
             aria-label="Filter metode pembayaran"
             className="h-[38px] rounded-control border border-border bg-surface px-3 text-[13px] text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary-ring"
@@ -282,10 +333,9 @@ export function RiwayatPenjualanPage() {
           <input
             type="month"
             value={monthFilter}
-            onChange={(event) => {
-              setMonthFilter(event.target.value);
-              if (event.target.value) setDateFilter('');
-            }}
+            onChange={(event) =>
+              pilihFilter({ monthFilter: event.target.value })
+            }
             aria-label="Filter bulan penjualan"
             className="h-[38px] rounded-control border border-border bg-surface px-3 text-[13px] text-text-primary tabular-nums focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary-ring"
           />
@@ -293,10 +343,9 @@ export function RiwayatPenjualanPage() {
           <input
             type="date"
             value={dateFilter}
-            onChange={(event) => {
-              setDateFilter(event.target.value);
-              if (event.target.value) setMonthFilter('');
-            }}
+            onChange={(event) =>
+              pilihFilter({ dateFilter: event.target.value })
+            }
             aria-label="Filter tanggal penjualan"
             className="h-[38px] rounded-control border border-border bg-surface px-3 text-[13px] text-text-primary tabular-nums focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary-ring"
           />
@@ -397,13 +446,14 @@ export function RiwayatPenjualanPage() {
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-right">
                       <div className="inline-flex items-center justify-end gap-1.5">
-                        <Link
-                          to={`/penjualan/${item.id_penjualan}`}
+                        <button
+                          type="button"
+                          onClick={() => pilihTransaksi(item.id_penjualan)}
                           className="inline-flex items-center gap-1 rounded-control border border-border bg-surface px-2.5 py-1 text-[12px] font-semibold text-text-secondary hover:border-primary hover:text-primary transition-colors"
                         >
                           <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Detail</span>
-                        </Link>
+                        </button>
                         <Link
                           to={`/penjualan/${item.id_penjualan}/nota`}
                           className="inline-flex items-center gap-1 rounded-control border border-primary/30 bg-primary-soft/60 px-2.5 py-1 text-[12px] font-semibold text-primary hover:bg-primary hover:text-white transition-colors"

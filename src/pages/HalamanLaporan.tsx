@@ -2,12 +2,14 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
+  CheckCircle2,
   Download,
   FileBarChart2,
-  Printer,
+  Printer as PrinterIcon,
   RefreshCw,
 } from 'lucide-react';
 import api from '../lib/api';
+import { Printer } from '../lib/Printer';
 import {
   extractApiError,
   formatNumber,
@@ -55,7 +57,7 @@ function downloadCsv(filename: string, headers: string[], rows: (string | number
   URL.revokeObjectURL(url);
 }
 
-export function LaporanPage() {
+export function HalamanLaporan() {
   const [jenis, setJenis] = useState<LaporanJenis>('penjualan');
   const [draftAwal, setDraftAwal] = useState<string>(() => getFirstDayOfMonthIsoDate());
   const [draftAkhir, setDraftAkhir] = useState<string>(() => getTodayIsoDate());
@@ -70,7 +72,24 @@ export function LaporanPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [actionStatus, setActionStatus] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+
+  const tampilLaporan = useCallback((dataLaporan: LaporanResponseData): void => {
+    setReport(dataLaporan);
+    setPageError(null);
+    setValidationError(null);
+  }, []);
+
+  const tampilStatus = (
+    pesan: string,
+    type: 'success' | 'error' = 'success',
+  ): void => {
+    setActionStatus({ type, message: pesan });
+  };
 
   useEffect(() => {
     let isActive = true;
@@ -85,9 +104,7 @@ export function LaporanPage() {
       .get<ApiSuccessResponse<LaporanResponseData>>('/laporan', { params })
       .then((res) => {
         if (!isActive) return;
-        setReport(res.data.data);
-        setPageError(null);
-        setValidationError(null);
+        tampilLaporan(res.data.data);
       })
       .catch((error) => {
         if (!isActive) return;
@@ -107,29 +124,32 @@ export function LaporanPage() {
     return () => {
       isActive = false;
     };
-  }, [jenis, appliedRange, reloadNonce]);
+  }, [jenis, appliedRange, reloadNonce, tampilLaporan]);
 
-  const handleSelectTab = (nextJenis: LaporanJenis) => {
+  const pilihJenisLaporan = (jenisLaporan: LaporanJenis): void => {
     setValidationError(null);
     setPageError(null);
     setIsLoading(true);
-    setJenis(nextJenis);
+    setJenis(jenisLaporan);
+  };
+
+  const pilihPeriodeLaporan = (
+    tanggalAwal: string,
+    tanggalAkhir: string,
+  ): void => {
+    if (!tanggalAwal || !tanggalAkhir || tanggalAkhir < tanggalAwal) {
+      setValidationError('Periode tidak valid');
+      return;
+    }
+    setValidationError(null);
+    setIsLoading(true);
+    setAppliedRange({ awal: tanggalAwal, akhir: tanggalAkhir });
+    setReloadNonce((n) => n + 1);
   };
 
   const handleFilterSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!draftAwal || !draftAkhir) {
-      setValidationError('Periode tidak valid');
-      return;
-    }
-    if (draftAkhir < draftAwal) {
-      setValidationError('Periode tidak valid');
-      return;
-    }
-    setValidationError(null);
-    setIsLoading(true);
-    setAppliedRange({ awal: draftAwal, akhir: draftAkhir });
-    setReloadNonce((n) => n + 1);
+    pilihPeriodeLaporan(draftAwal, draftAkhir);
   };
 
   const handleRetry = useCallback(() => {
@@ -138,61 +158,84 @@ export function LaporanPage() {
     setReloadNonce((n) => n + 1);
   }, []);
 
-  const handleExportCsv = () => {
-    if (!report || report.detail.length === 0) return;
+  const klikEksporLaporan = (dataLaporan: LaporanResponseData): void => {
+    if (dataLaporan.detail.length === 0) return;
+    setActionStatus(null);
 
-    const stamp =
-      report.jenis === 'stok'
-        ? getTodayIsoDate()
-        : `${appliedRange.awal}_sd_${appliedRange.akhir}`;
+    try {
+      const stamp =
+        dataLaporan.jenis === 'stok'
+          ? getTodayIsoDate()
+          : `${appliedRange.awal}_sd_${appliedRange.akhir}`;
 
-    if (report.jenis === 'penjualan' || report.jenis === 'laba') {
-      downloadCsv(
-        `laporan-${report.jenis}-${stamp}.csv`,
-        ['Tanggal', 'No. Nota', 'Pelanggan', 'Barang', 'Jumlah (dus)', 'Omzet', 'Total HPP', 'Laba'],
-        report.detail.map((r) => [
-          r.tanggal,
-          r.no_nota,
-          r.pelanggan?.nama_toko ?? '-',
-          r.barang?.nama_barang ?? '-',
-          r.jumlah,
-          Number(r.omzet ?? 0),
-          Number(r.total_hpp ?? 0),
-          Number(r.laba ?? 0),
-        ]),
-      );
-    } else if (report.jenis === 'pembelian') {
-      downloadCsv(
-        `laporan-pembelian-${stamp}.csv`,
-        ['Tanggal', 'No. Pembelian', 'Supplier', 'Barang', 'Jumlah (dus)', 'Harga Beli', 'Total Modal'],
-        report.detail.map((r) => [
-          r.tanggal,
-          r.no_pembelian,
-          r.supplier?.nama_supplier ?? '-',
-          r.barang?.nama_barang ?? '-',
-          r.jumlah,
-          Number(r.harga_beli_per_dus ?? 0),
-          Number(r.total_modal ?? 0),
-        ]),
-      );
-    } else {
-      downloadCsv(
-        `laporan-stok-${stamp}.csv`,
-        ['Kode Batch', 'Tanggal Masuk', 'Barang', 'Supplier', 'Qty Awal (dus)', 'HPP per Dus', 'Sisa (dus)', 'Nilai Persediaan'],
-        report.detail.map((r) => {
-          const sisa = Number(r.sisa ?? 0);
-          const hpp = Number(r.hpp_per_dus ?? 0);
-          return [
-            r.kode_batch,
+      if (dataLaporan.jenis === 'penjualan' || dataLaporan.jenis === 'laba') {
+        downloadCsv(
+          `laporan-${dataLaporan.jenis}-${stamp}.csv`,
+          ['Tanggal', 'No. Nota', 'Pelanggan', 'Barang', 'Jumlah (dus)', 'Omzet', 'Total HPP', 'Laba'],
+          dataLaporan.detail.map((r) => [
             r.tanggal,
+            r.no_nota,
+            r.pelanggan?.nama_toko ?? '-',
             r.barang?.nama_barang ?? '-',
+            r.jumlah,
+            Number(r.omzet ?? 0),
+            Number(r.total_hpp ?? 0),
+            Number(r.laba ?? 0),
+          ]),
+        );
+      } else if (dataLaporan.jenis === 'pembelian') {
+        downloadCsv(
+          `laporan-pembelian-${stamp}.csv`,
+          ['Tanggal', 'No. Pembelian', 'Supplier', 'Barang', 'Jumlah (dus)', 'Harga Beli', 'Total Modal'],
+          dataLaporan.detail.map((r) => [
+            r.tanggal,
+            r.no_pembelian,
             r.supplier?.nama_supplier ?? '-',
-            r.qty_awal,
-            hpp,
-            sisa,
-            sisa * hpp,
-          ];
-        }),
+            r.barang?.nama_barang ?? '-',
+            r.jumlah,
+            Number(r.harga_beli_per_dus ?? 0),
+            Number(r.total_modal ?? 0),
+          ]),
+        );
+      } else {
+        downloadCsv(
+          `laporan-stok-${stamp}.csv`,
+          ['Kode Batch', 'Tanggal Masuk', 'Barang', 'Supplier', 'Qty Awal (dus)', 'HPP per Dus', 'Sisa (dus)', 'Nilai Persediaan'],
+          dataLaporan.detail.map((r) => {
+            const sisa = Number(r.sisa ?? 0);
+            const hpp = Number(r.hpp_per_dus ?? 0);
+            return [
+              r.kode_batch,
+              r.tanggal,
+              r.barang?.nama_barang ?? '-',
+              r.supplier?.nama_supplier ?? '-',
+              r.qty_awal,
+              hpp,
+              sisa,
+              sisa * hpp,
+            ];
+          }),
+        );
+      }
+
+      tampilStatus('Dokumen laporan berhasil diekspor (CSV).', 'success');
+    } catch {
+      tampilStatus(
+        'Gagal menyiapkan dokumen ekspor laporan. Silakan coba kembali.',
+        'error',
+      );
+    }
+  };
+
+  const klikCetakLaporan = (dataLaporan: LaporanResponseData): void => {
+    setActionStatus(null);
+    const berhasil = Printer.kirimDokumenCetak(dataLaporan);
+    if (berhasil) {
+      tampilStatus('Dokumen laporan siap dicetak.', 'success');
+    } else {
+      tampilStatus(
+        'Pencetakan laporan gagal. Periksa koneksi printer lalu coba kembali.',
+        'error',
       );
     }
   };
@@ -203,7 +246,6 @@ export function LaporanPage() {
 
   return (
     <div className="max-w-6xl mx-auto flex flex-col gap-5">
-      {/* Header Print Only */}
       <div className="hidden print:block pb-4 border-b-2 border-primary">
         <h1 className="text-[20px] font-bold text-primary">
           Toko Putra Sentosa — {activeTabLabel}
@@ -215,7 +257,6 @@ export function LaporanPage() {
         </p>
       </div>
 
-      {/* Report Tabs & Export/Print Actions */}
       <div className="flex flex-wrap items-center justify-between gap-3 no-print">
         <div
           role="tablist"
@@ -230,7 +271,7 @@ export function LaporanPage() {
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => handleSelectTab(tab.id)}
+                onClick={() => pilihJenisLaporan(tab.id)}
                 className={`px-3 py-1.5 rounded-[6px] text-[12.5px] leading-[16px] font-semibold transition-colors ${
                   active
                     ? 'bg-primary text-white shadow-card'
@@ -246,7 +287,7 @@ export function LaporanPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={handleExportCsv}
+            onClick={() => report && klikEksporLaporan(report)}
             disabled={!hasRows || isLoading}
             className="inline-flex items-center gap-1.5 rounded-control border border-border bg-surface px-3.5 py-2 text-[13px] font-semibold text-text-primary hover:border-primary hover:text-primary disabled:opacity-50 transition-colors shadow-card"
           >
@@ -255,17 +296,44 @@ export function LaporanPage() {
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => report && klikCetakLaporan(report)}
             disabled={!hasRows || isLoading}
             className="inline-flex items-center gap-1.5 rounded-control bg-primary hover:bg-primary-hover px-3.5 py-2 text-[13px] font-semibold text-white disabled:opacity-50 transition-colors shadow-card"
           >
-            <Printer className="h-4 w-4" aria-hidden="true" />
+            <PrinterIcon className="h-4 w-4" aria-hidden="true" />
             <span>Cetak Laporan</span>
           </button>
         </div>
       </div>
 
-      {/* Date Range Filter (for penjualan, pembelian, laba) */}
+      {actionStatus && (
+        <div
+          role={actionStatus.type === 'error' ? 'alert' : 'status'}
+          data-testid="laporan-action-status"
+          className={`flex items-center justify-between gap-3 rounded-control border px-4 py-2.5 text-[13px] leading-[18px] no-print ${
+            actionStatus.type === 'success'
+              ? 'border-success-border bg-success-soft text-success'
+              : 'border-danger-border bg-danger-soft text-danger'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {actionStatus.type === 'success' ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            )}
+            <span>{actionStatus.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionStatus(null)}
+            className="text-[12px] font-semibold underline shrink-0"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
+
       {jenis !== 'stok' && (
         <form
           onSubmit={handleFilterSubmit}
@@ -326,7 +394,6 @@ export function LaporanPage() {
         </form>
       )}
 
-      {/* Error Banner */}
       {pageError && (
         <div
           role="alert"
@@ -347,7 +414,6 @@ export function LaporanPage() {
         </div>
       )}
 
-      {/* Summary Metrics Strip per Report Type */}
       {!isLoading && report && (
         <section aria-label="Ringkasan laporan" className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
           {report.jenis === 'penjualan' && (
@@ -452,7 +518,6 @@ export function LaporanPage() {
         </section>
       )}
 
-      {/* Report Detail Table Card */}
       <section className="bg-surface border border-border rounded-card shadow-card overflow-hidden">
         <div className="px-5 py-4 border-b border-border-subtle flex flex-wrap items-center justify-between gap-2">
           <div>

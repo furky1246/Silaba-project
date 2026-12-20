@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, Printer, RefreshCw } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Printer as PrinterIcon,
+  RefreshCw,
+} from 'lucide-react';
 import api from '../lib/api';
+import { Printer } from '../lib/Printer';
 import {
   extractApiError,
   formatNumber,
@@ -14,21 +21,43 @@ import type {
   PengaturanData,
   PenjualanDetailItem,
 } from '../types/transaksi';
+import { HalamanDaftarTransaksi } from './HalamanDaftarTransaksi';
+
+interface DataNotaState {
+  transaksi: PenjualanDetailItem;
+  toko: InformasiToko | null;
+}
 
 /**
- * Halaman Pratinjau Nota Penjualan (UC-07).
+ * <<Boundary>> HalamanPratinjauNota (UC-07).
  * Sesuai BR-12, nota pelanggan DILARANG menampilkan HPP maupun Laba.
  */
-export function PratinjauNotaPage() {
+export function HalamanPratinjauNota() {
   const { id } = useParams<{ id: string }>();
   const penjualanId = Number(id);
 
-  const [transaksi, setTransaksi] = useState<PenjualanDetailItem | null>(null);
-  const [toko, setToko] = useState<InformasiToko | null>(null);
+  const [dataNota, setDataNota] = useState<DataNotaState | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [printStatus, setPrintStatus] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
+  const tampilkanPratinjauNota = useCallback((nextDataNota: DataNotaState): void => {
+    setDataNota(nextDataNota);
+    setNotFound(false);
+    setPageError(null);
+  }, []);
+
+  const tampilStatusCetak = useCallback(
+    (pesan: string, type: 'success' | 'error' = 'success'): void => {
+      setPrintStatus({ type, message: pesan });
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!Number.isInteger(penjualanId) || penjualanId < 1) {
@@ -45,10 +74,10 @@ export function PratinjauNotaPage() {
     ])
       .then(([penjualanRes, pengaturanRes]) => {
         if (!isActive) return;
-        setTransaksi(penjualanRes.data.data);
-        setToko(pengaturanRes?.data.data?.informasi_toko ?? null);
-        setNotFound(false);
-        setPageError(null);
+        tampilkanPratinjauNota({
+          transaksi: penjualanRes.data.data,
+          toko: pengaturanRes?.data.data?.informasi_toko ?? null,
+        });
       })
       .catch((error) => {
         if (!isActive) return;
@@ -71,7 +100,7 @@ export function PratinjauNotaPage() {
     return () => {
       isActive = false;
     };
-  }, [penjualanId, reloadNonce]);
+  }, [penjualanId, reloadNonce, tampilkanPratinjauNota]);
 
   const invalidId = !Number.isInteger(penjualanId) || penjualanId < 1;
 
@@ -81,25 +110,47 @@ export function PratinjauNotaPage() {
     setReloadNonce((n) => n + 1);
   }, []);
 
+  useEffect(() => {
+    const handleAfterPrint = () => {
+      tampilStatusCetak(
+        'Permintaan cetak nota selesai diproses. Anda dapat menekan Cetak Nota kembali untuk mencetak ulang.',
+        'success',
+      );
+    };
+
+    window.addEventListener('afterprint', handleAfterPrint);
+    return () => {
+      window.removeEventListener('afterprint', handleAfterPrint);
+    };
+  }, [tampilStatusCetak]);
+
+  const klikCetak = (targetNota: DataNotaState): void => {
+    setPrintStatus(null);
+    const berhasil = Printer.cekKoneksiDanCetak(targetNota);
+    if (berhasil) {
+      tampilStatusCetak(
+        'Dialog cetak nota dibuka. Periksa printer dan klik Cetak Nota kembali bila ingin mencetak ulang.',
+        'success',
+      );
+    } else {
+      tampilStatusCetak(
+        'Pencetakan gagal. Periksa koneksi printer atau pengaturan cetak browser, lalu coba kembali.',
+        'error',
+      );
+    }
+  };
+
   if (invalidId || (!isLoading && notFound)) {
     return (
-      <div className="max-w-3xl mx-auto flex flex-col gap-4">
-        <Link
-          to="/penjualan"
-          className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-primary hover:underline w-fit no-print"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          <span>Kembali ke Riwayat Penjualan</span>
-        </Link>
-        <div className="bg-surface border border-border rounded-card shadow-card p-8 text-center">
-          <p className="text-[16px] font-bold text-text-primary">
-            Nota penjualan tidak ditemukan
-          </p>
-        </div>
-      </div>
+      <HalamanDaftarTransaksi
+        pesanError="Nota penjualan tidak ditemukan"
+        deskripsi="Transaksi yang dipilih tidak tersedia untuk dicetak."
+      />
     );
   }
 
+  const transaksi = dataNota?.transaksi ?? null;
+  const toko = dataNota?.toko ?? null;
   const namaToko = toko?.nama_toko || 'Toko Putra Sentosa';
   const alamatToko = toko?.alamat || '';
   const noHpToko = toko?.no_hp || '';
@@ -107,7 +158,6 @@ export function PratinjauNotaPage() {
 
   return (
     <div className="max-w-3xl mx-auto flex flex-col gap-5">
-      {/* Action Bar (Tersembunyi saat cetak) */}
       <div className="flex flex-wrap items-center justify-between gap-3 no-print">
         <Link
           to={transaksi ? `/penjualan/${transaksi.id_penjualan}` : '/penjualan'}
@@ -117,19 +167,46 @@ export function PratinjauNotaPage() {
           <span>Kembali ke Detail Transaksi</span>
         </Link>
 
-        {transaksi && (
+        {dataNota && (
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => klikCetak(dataNota)}
             className="inline-flex items-center gap-1.5 rounded-control bg-primary hover:bg-primary-hover active:bg-primary-active px-4 py-2 text-[13px] leading-[18px] font-semibold text-white shadow-card transition-colors"
           >
-            <Printer className="h-4 w-4" aria-hidden="true" />
+            <PrinterIcon className="h-4 w-4" aria-hidden="true" />
             <span>Cetak Nota</span>
           </button>
         )}
       </div>
 
-      {/* Error Banner */}
+      {printStatus && (
+        <div
+          role={printStatus.type === 'error' ? 'alert' : 'status'}
+          data-testid="nota-print-status"
+          className={`flex items-center justify-between gap-3 rounded-control border px-4 py-2.5 text-[13px] leading-[18px] no-print ${
+            printStatus.type === 'success'
+              ? 'border-success-border bg-success-soft text-success'
+              : 'border-danger-border bg-danger-soft text-danger'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {printStatus.type === 'success' ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            )}
+            <span>{printStatus.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPrintStatus(null)}
+            className="text-[12px] font-semibold underline shrink-0"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
+
       {pageError && (
         <div
           role="alert"
@@ -160,7 +237,6 @@ export function PratinjauNotaPage() {
           data-testid="nota-penjualan-sheet"
           className="nota-print-sheet bg-surface border border-border rounded-card shadow-card p-6 sm:p-8 flex flex-col gap-6"
         >
-          {/* Header Toko & Nota */}
           <header className="pb-5 border-b-2 border-primary flex flex-wrap items-start justify-between gap-4">
             <div>
               <h2 className="text-[22px] leading-[28px] font-bold tracking-[-0.02em] text-primary">
@@ -191,7 +267,6 @@ export function PratinjauNotaPage() {
             </div>
           </header>
 
-          {/* Info Pelanggan & Pembayaran */}
           <section className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[13.5px]">
             <div className="rounded-control bg-canvas border border-border-subtle p-3.5">
               <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-text-secondary">
@@ -232,7 +307,6 @@ export function PratinjauNotaPage() {
             </div>
           </section>
 
-          {/* Tabel Item Nota (HANYA harga jual & total — TANPA HPP & Laba) */}
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -284,7 +358,6 @@ export function PratinjauNotaPage() {
             </table>
           </div>
 
-          {/* Tanda Terima & Footer Nota */}
           <footer className="pt-4 border-t border-border-subtle flex flex-col gap-5">
             <div className="grid grid-cols-2 gap-8 pt-2 text-center text-[12.5px] text-text-secondary">
               <div>

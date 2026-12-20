@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   CheckCircle2,
-  Eye,
   Loader2,
   Pencil,
   Plus,
@@ -15,31 +13,29 @@ import {
 import api from '../lib/api';
 import { extractApiError, formatNumber } from '../lib/format';
 import type { ApiSuccessResponse } from '../types/auth';
-import type { MasterStatus, Pelanggan, PelangganPayload } from '../types/master';
+import type { MasterStatus, Supplier, SupplierPayload } from '../types/master';
 import { Modal } from '../components/ui/Modal';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { ConfirmActionModal } from '../components/ui/ConfirmActionModal';
 
-interface PelangganFormState {
-  nama_toko: string;
-  nama_pemilik: string;
+interface SupplierFormState {
+  nama_supplier: string;
   no_hp: string;
   alamat: string;
   catatan: string;
   status: MasterStatus;
 }
 
-const INITIAL_FORM_STATE: PelangganFormState = {
-  nama_toko: '',
-  nama_pemilik: '',
+const INITIAL_FORM_STATE: SupplierFormState = {
+  nama_supplier: '',
   no_hp: '',
   alamat: '',
   catatan: '',
   status: 'Aktif',
 };
 
-export function PelangganPage() {
-  const [pelangganList, setPelangganList] = useState<Pelanggan[]>([]);
+export function HalamanDataSupplier() {
+  const [supplierList, setSupplierList] = useState<Supplier[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [pageError, setPageError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
@@ -48,40 +44,47 @@ export function PelangganPage() {
   } | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
-  // Search & Filter
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'Semua' | MasterStatus>('Semua');
 
-  // Form Modal
   const [isFormOpen, setIsFormOpen] = useState(false);
-  const [editingPelanggan, setEditingPelanggan] = useState<Pelanggan | null>(null);
-  const [formState, setFormState] = useState<PelangganFormState>(INITIAL_FORM_STATE);
+  const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
+  const [formState, setFormState] = useState<SupplierFormState>(INITIAL_FORM_STATE);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Confirm Modal
   const [confirmTarget, setConfirmTarget] = useState<{
     mode: 'delete' | 'toggle-status';
-    pelanggan: Pelanggan;
+    supplier: Supplier;
   } | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
-  const [isConfirmConflict, setIsConfirmConflict] = useState(false);
   const [isConfirmProcessing, setIsConfirmProcessing] = useState(false);
+
+  const tampilDaftarSupplier = useCallback((daftarSupplier: Supplier[]): void => {
+    setSupplierList(daftarSupplier);
+    setPageError(null);
+  }, []);
+
+  const tampilNotifikasi = (
+    pesan: string,
+    type: 'success' | 'error' = 'success',
+  ): void => {
+    setFeedback({ type, message: pesan });
+  };
 
   useEffect(() => {
     let isActive = true;
 
     api
-      .get<ApiSuccessResponse<Pelanggan[]>>('/pelanggan')
+      .get<ApiSuccessResponse<Supplier[]>>('/supplier')
       .then((res) => {
         if (!isActive) return;
-        setPelangganList(res.data.data ?? []);
-        setPageError(null);
+        tampilDaftarSupplier(res.data.data ?? []);
       })
       .catch((error) => {
         if (!isActive) return;
-        const extracted = extractApiError(error, 'Gagal memuat data pelanggan.');
+        const extracted = extractApiError(error, 'Gagal memuat data supplier.');
         setPageError(extracted.message);
       })
       .finally(() => {
@@ -93,7 +96,7 @@ export function PelangganPage() {
     return () => {
       isActive = false;
     };
-  }, [reloadNonce]);
+  }, [reloadNonce, tampilDaftarSupplier]);
 
   const refreshData = useCallback(() => {
     setIsLoading(true);
@@ -102,26 +105,25 @@ export function PelangganPage() {
   }, []);
 
   const metrics = useMemo(() => {
-    const aktif = pelangganList.filter((item) => item.status === 'Aktif').length;
+    const aktif = supplierList.filter((item) => item.status === 'Aktif').length;
     return {
-      total: pelangganList.length,
+      total: supplierList.length,
       aktif,
-      nonaktif: pelangganList.length - aktif,
+      nonaktif: supplierList.length - aktif,
     };
-  }, [pelangganList]);
+  }, [supplierList]);
 
-  const filteredPelanggan = useMemo(() => {
+  const filteredSuppliers = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
 
-    return pelangganList.filter((item) => {
+    return supplierList.filter((item) => {
       if (statusFilter !== 'Semua' && item.status !== statusFilter) {
         return false;
       }
 
       if (query) {
         return (
-          item.nama_toko.toLowerCase().includes(query) ||
-          (item.nama_pemilik ?? '').toLowerCase().includes(query) ||
+          item.nama_supplier.toLowerCase().includes(query) ||
           (item.no_hp ?? '').toLowerCase().includes(query) ||
           (item.alamat ?? '').toLowerCase().includes(query) ||
           (item.catatan ?? '').toLowerCase().includes(query)
@@ -130,44 +132,58 @@ export function PelangganPage() {
 
       return true;
     });
-  }, [pelangganList, searchQuery, statusFilter]);
+  }, [supplierList, searchQuery, statusFilter]);
 
-  const openCreateModal = () => {
-    setEditingPelanggan(null);
-    setFormState(INITIAL_FORM_STATE);
+  const tampilFormSupplier = (dataSupplier?: Supplier): void => {
+    if (dataSupplier) {
+      setEditingSupplier(dataSupplier);
+      setFormState({
+        nama_supplier: dataSupplier.nama_supplier,
+        no_hp: dataSupplier.no_hp ?? '',
+        alamat: dataSupplier.alamat ?? '',
+        catatan: dataSupplier.catatan ?? '',
+        status: dataSupplier.status,
+      });
+    } else {
+      setEditingSupplier(null);
+      setFormState(INITIAL_FORM_STATE);
+    }
     setFieldErrors({});
     setFormError(null);
     setIsFormOpen(true);
   };
 
-  const openEditModal = (pelanggan: Pelanggan) => {
-    setEditingPelanggan(pelanggan);
+  const inputDataSupplier = (
+    namaSupplier: string,
+    noHP: string,
+    alamat: string,
+    catatan: string,
+    status: MasterStatus = formState.status,
+  ): void => {
     setFormState({
-      nama_toko: pelanggan.nama_toko,
-      nama_pemilik: pelanggan.nama_pemilik ?? '',
-      no_hp: pelanggan.no_hp ?? '',
-      alamat: pelanggan.alamat ?? '',
-      catatan: pelanggan.catatan ?? '',
-      status: pelanggan.status,
+      nama_supplier: namaSupplier,
+      no_hp: noHP,
+      alamat,
+      catatan,
+      status,
     });
-    setFieldErrors({});
-    setFormError(null);
-    setIsFormOpen(true);
+    if (namaSupplier !== formState.nama_supplier && fieldErrors.nama_supplier) {
+      setFieldErrors((prev) => ({ ...prev, nama_supplier: '' }));
+    }
   };
 
-  const handleFormSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const klikSimpan = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     setFormError(null);
 
-    const trimmedToko = formState.nama_toko.trim();
-    if (!trimmedToko) {
-      setFieldErrors({ nama_toko: 'Field wajib diisi' });
+    const trimmedName = formState.nama_supplier.trim();
+    if (!trimmedName) {
+      setFieldErrors({ nama_supplier: 'Field wajib diisi' });
       return;
     }
 
-    const payload: PelangganPayload = {
-      nama_toko: trimmedToko,
-      nama_pemilik: formState.nama_pemilik.trim() || null,
+    const payload: SupplierPayload = {
+      nama_supplier: trimmedName,
       no_hp: formState.no_hp.trim() || null,
       alamat: formState.alamat.trim() || null,
       catatan: formState.catatan.trim() || null,
@@ -178,24 +194,18 @@ export function PelangganPage() {
     setIsSubmitting(true);
 
     try {
-      if (editingPelanggan) {
-        const res = await api.put<ApiSuccessResponse<Pelanggan>>(
-          `/pelanggan/${editingPelanggan.id_pelanggan}`,
+      if (editingSupplier) {
+        const res = await api.put<ApiSuccessResponse<Supplier>>(
+          `/supplier/${editingSupplier.id_supplier}`,
           payload,
         );
-        setFeedback({
-          type: 'success',
-          message: res.data.message || 'Pelanggan berhasil diperbarui.',
-        });
+        tampilNotifikasi(res.data.message || 'Supplier berhasil diperbarui.', 'success');
       } else {
-        const res = await api.post<ApiSuccessResponse<Pelanggan>>(
-          '/pelanggan',
+        const res = await api.post<ApiSuccessResponse<Supplier>>(
+          '/supplier',
           payload,
         );
-        setFeedback({
-          type: 'success',
-          message: res.data.message || 'Pelanggan berhasil ditambahkan.',
-        });
+        tampilNotifikasi(res.data.message || 'Supplier berhasil ditambahkan.', 'success');
       }
 
       setIsFormOpen(false);
@@ -203,9 +213,9 @@ export function PelangganPage() {
     } catch (error) {
       const extracted = extractApiError(
         error,
-        editingPelanggan
-          ? 'Gagal memperbarui pelanggan.'
-          : 'Gagal menambahkan pelanggan.',
+        editingSupplier
+          ? 'Gagal memperbarui supplier.'
+          : 'Gagal menambahkan supplier.',
       );
       if (extracted.status === 422 && Object.keys(extracted.fieldErrors).length > 0) {
         setFieldErrors(extracted.fieldErrors);
@@ -217,13 +227,16 @@ export function PelangganPage() {
     }
   };
 
-  const openConfirmModal = (
-    mode: 'delete' | 'toggle-status',
-    pelanggan: Pelanggan,
-  ) => {
-    setConfirmTarget({ mode, pelanggan });
+  const klikHapus = (idSupplier: number): void => {
+    const target = supplierList.find((item) => item.id_supplier === idSupplier);
+    if (!target) return;
+    setConfirmTarget({ mode: 'delete', supplier: target });
     setConfirmError(null);
-    setIsConfirmConflict(false);
+  };
+
+  const openToggleStatusModal = (supplier: Supplier): void => {
+    setConfirmTarget({ mode: 'toggle-status', supplier });
+    setConfirmError(null);
   };
 
   const handleConfirmAction = async () => {
@@ -234,61 +247,58 @@ export function PelangganPage() {
     try {
       if (confirmTarget.mode === 'delete') {
         const res = await api.delete<ApiSuccessResponse<unknown>>(
-          `/pelanggan/${confirmTarget.pelanggan.id_pelanggan}`,
+          `/supplier/${confirmTarget.supplier.id_supplier}`,
         );
-        setFeedback({
-          type: 'success',
-          message: res.data.message || 'Pelanggan berhasil dihapus.',
-        });
+        tampilNotifikasi(res.data.message || 'Supplier berhasil dihapus.', 'success');
       } else {
         const nextStatus: MasterStatus =
-          confirmTarget.pelanggan.status === 'Aktif' ? 'Nonaktif' : 'Aktif';
-        const res = await api.put<ApiSuccessResponse<Pelanggan>>(
-          `/pelanggan/${confirmTarget.pelanggan.id_pelanggan}`,
+          confirmTarget.supplier.status === 'Aktif' ? 'Nonaktif' : 'Aktif';
+        const res = await api.put<ApiSuccessResponse<Supplier>>(
+          `/supplier/${confirmTarget.supplier.id_supplier}`,
           { status: nextStatus },
         );
-        setFeedback({
-          type: 'success',
-          message:
-            res.data.message ||
-            `Status pelanggan berhasil diubah menjadi ${nextStatus}.`,
-        });
+        tampilNotifikasi(
+          res.data.message ||
+            `Status supplier berhasil diubah menjadi ${nextStatus}.`,
+          'success',
+        );
       }
 
       setConfirmTarget(null);
       refreshData();
     } catch (error) {
-      const extracted = extractApiError(error, 'Gagal memproses aksi pelanggan.');
+      const extracted = extractApiError(error, 'Gagal memproses aksi supplier.');
       if (confirmTarget.mode === 'delete' && extracted.status === 409) {
-        setConfirmError(extracted.message);
-        setIsConfirmConflict(true);
+        if (confirmTarget.supplier.status === 'Nonaktif') {
+          tampilNotifikasi(
+            `Supplier "${confirmTarget.supplier.nama_supplier}" sudah pernah dipakai pembelian dan saat ini sudah berstatus Nonaktif.`,
+            'error',
+          );
+          setConfirmTarget(null);
+          return;
+        }
+
+        try {
+          await api.put<ApiSuccessResponse<Supplier>>(
+            `/supplier/${confirmTarget.supplier.id_supplier}`,
+            { status: 'Nonaktif' },
+          );
+          tampilNotifikasi(
+            `Supplier "${confirmTarget.supplier.nama_supplier}" sudah pernah dipakai pada pembelian sehingga dinonaktifkan sebagai gantinya.`,
+            'success',
+          );
+          setConfirmTarget(null);
+          refreshData();
+        } catch (deactivateError) {
+          const fallbackErr = extractApiError(
+            deactivateError,
+            'Gagal menonaktifkan supplier.',
+          );
+          setConfirmError(fallbackErr.message);
+        }
       } else {
         setConfirmError(extracted.message);
       }
-    } finally {
-      setIsConfirmProcessing(false);
-    }
-  };
-
-  const handleDeactivateFromConflict = async () => {
-    if (!confirmTarget) return;
-    setIsConfirmProcessing(true);
-    setConfirmError(null);
-
-    try {
-      await api.put<ApiSuccessResponse<Pelanggan>>(
-        `/pelanggan/${confirmTarget.pelanggan.id_pelanggan}`,
-        { status: 'Nonaktif' },
-      );
-      setFeedback({
-        type: 'success',
-        message: `Pelanggan "${confirmTarget.pelanggan.nama_toko}" dinonaktifkan karena sudah memiliki riwayat transaksi.`,
-      });
-      setConfirmTarget(null);
-      refreshData();
-    } catch (error) {
-      const extracted = extractApiError(error, 'Gagal menonaktifkan pelanggan.');
-      setConfirmError(extracted.message);
     } finally {
       setIsConfirmProcessing(false);
     }
@@ -296,23 +306,21 @@ export function PelangganPage() {
 
   return (
     <div className="max-w-6xl mx-auto flex flex-col gap-5">
-      {/* Header Context & CTA */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[13px] leading-[18px] text-text-secondary">
-          Kelola daftar toko pelanggan grosir, pemilik, kontak, catatan, serta riwayat pembeliannya.
+          Kelola daftar pemasok barang grosir, kontak, alamat, dan catatan kerja sama.
         </p>
 
         <button
           type="button"
-          onClick={openCreateModal}
+          onClick={() => tampilFormSupplier()}
           className="inline-flex items-center gap-1.5 rounded-control bg-primary hover:bg-primary-hover active:bg-primary-active px-3.5 py-2 text-[13px] leading-[18px] font-semibold text-white transition-colors shadow-card"
         >
           <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Tambah Pelanggan</span>
+          <span>Tambah Supplier</span>
         </button>
       </div>
 
-      {/* Feedback Banner */}
       {feedback && (
         <div
           role="status"
@@ -340,7 +348,6 @@ export function PelangganPage() {
         </div>
       )}
 
-      {/* Error Banner */}
       {pageError && (
         <div
           role="alert"
@@ -361,14 +368,13 @@ export function PelangganPage() {
         </div>
       )}
 
-      {/* Summary Strip */}
       <section
-        aria-label="Ringkasan data pelanggan"
+        aria-label="Ringkasan data supplier"
         className="grid grid-cols-1 sm:grid-cols-3 gap-3.5"
       >
         <div className="bg-surface border border-border rounded-card shadow-card px-4 py-3.5">
           <p className="text-[12px] leading-[16px] font-semibold text-text-secondary">
-            Total Pelanggan
+            Total Supplier
           </p>
           <p className="mt-1 text-[20px] leading-[26px] font-bold text-text-primary tabular-nums">
             {isLoading ? '-' : formatNumber(metrics.total)}
@@ -376,7 +382,7 @@ export function PelangganPage() {
         </div>
         <div className="bg-surface border border-border rounded-card shadow-card px-4 py-3.5">
           <p className="text-[12px] leading-[16px] font-semibold text-text-secondary">
-            Pelanggan Aktif
+            Supplier Aktif
           </p>
           <p className="mt-1 text-[20px] leading-[26px] font-bold text-success tabular-nums">
             {isLoading ? '-' : formatNumber(metrics.aktif)}
@@ -384,7 +390,7 @@ export function PelangganPage() {
         </div>
         <div className="bg-surface border border-border rounded-card shadow-card px-4 py-3.5">
           <p className="text-[12px] leading-[16px] font-semibold text-text-secondary">
-            Pelanggan Nonaktif
+            Supplier Nonaktif
           </p>
           <p className="mt-1 text-[20px] leading-[26px] font-bold text-text-secondary tabular-nums">
             {isLoading ? '-' : formatNumber(metrics.nonaktif)}
@@ -392,7 +398,6 @@ export function PelangganPage() {
         </div>
       </section>
 
-      {/* Table Card */}
       <section className="bg-surface border border-border rounded-card shadow-card overflow-hidden">
         <div className="p-4 border-b border-border-subtle flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[220px]">
@@ -404,8 +409,8 @@ export function PelangganPage() {
               type="search"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Cari nama toko, pemilik, no HP, alamat, atau catatan..."
-              aria-label="Cari pelanggan"
+              placeholder="Cari nama supplier, no HP, alamat, atau catatan..."
+              aria-label="Cari supplier"
               className="h-[38px] w-full rounded-control border border-border bg-surface pl-9 pr-3 text-[13.5px] leading-[20px] text-text-primary placeholder:text-text-placeholder focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary-ring"
             />
           </div>
@@ -415,7 +420,7 @@ export function PelangganPage() {
             onChange={(event) =>
               setStatusFilter(event.target.value as 'Semua' | MasterStatus)
             }
-            aria-label="Filter status pelanggan"
+            aria-label="Filter status supplier"
             className="h-[38px] rounded-control border border-border bg-surface px-3 text-[13px] text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary-ring"
           >
             <option value="Semua">Semua Status</option>
@@ -433,26 +438,25 @@ export function PelangganPage() {
               />
             ))}
           </div>
-        ) : filteredPelanggan.length === 0 ? (
+        ) : filteredSuppliers.length === 0 ? (
           <div className="px-5 py-12 text-center flex flex-col items-center gap-2">
             <p className="text-[14px] leading-[20px] font-semibold text-text-primary">
-              {pelangganList.length === 0
-                ? 'Belum ada data pelanggan'
-                : 'Data pelanggan tidak ditemukan'}
+              {supplierList.length === 0
+                ? 'Belum ada data supplier'
+                : 'Data supplier tidak ditemukan'}
             </p>
             <p className="text-[13px] leading-[18px] text-text-secondary max-w-md">
-              {pelangganList.length === 0
-                ? 'Tambahkan toko pelanggan grosir pertama agar dapat dipilih pada transaksi Penjualan Baru.'
-                : 'Ubah kata kunci pencarian atau filter status untuk melihat pelanggan lainnya.'}
+              {supplierList.length === 0
+                ? 'Tambahkan supplier pertama agar dapat dipilih saat mencatat pembelian barang.'
+                : 'Ubah kata kunci pencarian atau filter status untuk melihat supplier lainnya.'}
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse" data-testid="pelanggan-table">
+            <table className="w-full text-left border-collapse" data-testid="supplier-table">
               <thead>
                 <tr className="border-b border-border-subtle bg-canvas text-[11.5px] leading-[16px] font-semibold uppercase tracking-[0.04em] text-text-secondary">
-                  <th className="px-4 py-3">Nama Toko</th>
-                  <th className="px-4 py-3">Pemilik</th>
+                  <th className="px-4 py-3">Nama Supplier</th>
                   <th className="px-4 py-3">No. HP</th>
                   <th className="px-4 py-3">Alamat</th>
                   <th className="px-4 py-3">Catatan</th>
@@ -461,66 +465,50 @@ export function PelangganPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-subtle text-[13.5px] leading-[20px]">
-                {filteredPelanggan.map((pelanggan) => (
+                {filteredSuppliers.map((supplier) => (
                   <tr
-                    key={pelanggan.id_pelanggan}
-                    data-testid={`pelanggan-row-${pelanggan.id_pelanggan}`}
+                    key={supplier.id_supplier}
+                    data-testid={`supplier-row-${supplier.id_supplier}`}
                     className="hover:bg-canvas/60 transition-colors"
                   >
-                    <td className="px-4 py-3 font-semibold text-primary">
-                      <Link
-                        to={`/pelanggan/${pelanggan.id_pelanggan}`}
-                        className="hover:underline"
-                      >
-                        {pelanggan.nama_toko}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-3 text-text-primary">
-                      {pelanggan.nama_pemilik || '-'}
+                    <td className="px-4 py-3 font-semibold text-text-primary">
+                      {supplier.nama_supplier}
                     </td>
                     <td className="px-4 py-3 text-text-secondary whitespace-nowrap tabular-nums">
-                      {pelanggan.no_hp || '-'}
+                      {supplier.no_hp || '-'}
+                    </td>
+                    <td className="px-4 py-3 text-text-secondary max-w-[240px]">
+                      <span className="line-clamp-2">{supplier.alamat || '-'}</span>
                     </td>
                     <td className="px-4 py-3 text-text-secondary max-w-[200px]">
-                      <span className="line-clamp-2">{pelanggan.alamat || '-'}</span>
-                    </td>
-                    <td className="px-4 py-3 text-text-secondary max-w-[180px]">
-                      <span className="line-clamp-2">{pelanggan.catatan || '-'}</span>
+                      <span className="line-clamp-2">{supplier.catatan || '-'}</span>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <StatusBadge status={pelanggan.status} />
+                      <StatusBadge status={supplier.status} />
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-right">
                       <div className="inline-flex items-center justify-end gap-1.5">
-                        <Link
-                          to={`/pelanggan/${pelanggan.id_pelanggan}`}
-                          title={`Detail ${pelanggan.nama_toko}`}
-                          aria-label={`Detail ${pelanggan.nama_toko}`}
-                          className="p-1.5 rounded-control border border-border bg-surface text-text-secondary hover:border-primary hover:text-primary transition-colors"
-                        >
-                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                        </Link>
                         <button
                           type="button"
-                          onClick={() => openEditModal(pelanggan)}
-                          title={`Ubah ${pelanggan.nama_toko}`}
-                          aria-label={`Ubah ${pelanggan.nama_toko}`}
+                          onClick={() => tampilFormSupplier(supplier)}
+                          title={`Ubah ${supplier.nama_supplier}`}
+                          aria-label={`Ubah ${supplier.nama_supplier}`}
                           className="p-1.5 rounded-control border border-border bg-surface text-text-secondary hover:border-primary hover:text-primary transition-colors"
                         >
                           <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                         <button
                           type="button"
-                          onClick={() => openConfirmModal('toggle-status', pelanggan)}
+                          onClick={() => openToggleStatusModal(supplier)}
                           title={
-                            pelanggan.status === 'Aktif'
-                              ? `Nonaktifkan ${pelanggan.nama_toko}`
-                              : `Aktifkan ${pelanggan.nama_toko}`
+                            supplier.status === 'Aktif'
+                              ? `Nonaktifkan ${supplier.nama_supplier}`
+                              : `Aktifkan ${supplier.nama_supplier}`
                           }
                           aria-label={
-                            pelanggan.status === 'Aktif'
-                              ? `Nonaktifkan ${pelanggan.nama_toko}`
-                              : `Aktifkan ${pelanggan.nama_toko}`
+                            supplier.status === 'Aktif'
+                              ? `Nonaktifkan ${supplier.nama_supplier}`
+                              : `Aktifkan ${supplier.nama_supplier}`
                           }
                           className="p-1.5 rounded-control border border-border bg-surface text-text-secondary hover:border-warning hover:text-warning transition-colors"
                         >
@@ -528,9 +516,9 @@ export function PelangganPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => openConfirmModal('delete', pelanggan)}
-                          title={`Hapus ${pelanggan.nama_toko}`}
-                          aria-label={`Hapus ${pelanggan.nama_toko}`}
+                          onClick={() => klikHapus(supplier.id_supplier)}
+                          title={`Hapus ${supplier.nama_supplier}`}
+                          aria-label={`Hapus ${supplier.nama_supplier}`}
                           className="p-1.5 rounded-control border border-border bg-surface text-text-secondary hover:border-danger-border hover:bg-danger-soft hover:text-danger transition-colors"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -545,19 +533,18 @@ export function PelangganPage() {
         )}
       </section>
 
-      {/* Modal Tambah / Ubah Pelanggan */}
       <Modal
         isOpen={isFormOpen}
         onClose={() => !isSubmitting && setIsFormOpen(false)}
-        title={editingPelanggan ? 'Ubah Pelanggan' : 'Tambah Pelanggan'}
+        title={editingSupplier ? 'Ubah Supplier' : 'Tambah Supplier'}
         subtitle={
-          editingPelanggan
-            ? 'Perbarui profil toko pelanggan grosir dan catatannya.'
-            : 'Tambahkan pelanggan grosir baru untuk transaksi penjualan.'
+          editingSupplier
+            ? 'Perbarui informasi kontak, alamat, dan catatan supplier.'
+            : 'Tambahkan pemasok baru untuk pencatatan pembelian barang.'
         }
-        testId="pelanggan-form-modal"
+        testId="supplier-form-modal"
       >
-        <form onSubmit={handleFormSubmit} noValidate className="flex flex-col gap-4">
+        <form onSubmit={klikSimpan} noValidate className="flex flex-col gap-4">
           {formError && (
             <div
               role="alert"
@@ -570,34 +557,36 @@ export function PelangganPage() {
 
           <div className="flex flex-col gap-1.5">
             <label
-              htmlFor="pelanggan-nama-toko"
+              htmlFor="supplier-nama"
               className="text-[13.5px] leading-[18px] font-semibold text-text-primary"
             >
-              Nama Toko <span className="text-danger font-normal">*</span>
+              Nama Supplier <span className="text-danger font-normal">*</span>
             </label>
             <input
-              id="pelanggan-nama-toko"
-              name="nama_toko"
+              id="supplier-nama"
+              name="nama_supplier"
               type="text"
               maxLength={100}
-              value={formState.nama_toko}
-              onChange={(event) => {
-                setFormState((prev) => ({ ...prev, nama_toko: event.target.value }));
-                if (fieldErrors.nama_toko) {
-                  setFieldErrors((prev) => ({ ...prev, nama_toko: '' }));
-                }
-              }}
-              placeholder="Contoh: Toko Berkah Jaya"
-              aria-invalid={Boolean(fieldErrors.nama_toko)}
+              value={formState.nama_supplier}
+              onChange={(event) =>
+                inputDataSupplier(
+                  event.target.value,
+                  formState.no_hp,
+                  formState.alamat,
+                  formState.catatan,
+                )
+              }
+              placeholder="Contoh: CV Sumber Makmur"
+              aria-invalid={Boolean(fieldErrors.nama_supplier)}
               className={`h-[40px] w-full rounded-control border bg-surface px-3 text-[14px] text-text-primary placeholder:text-text-placeholder focus:outline-none focus:ring-2 ${
-                fieldErrors.nama_toko
+                fieldErrors.nama_supplier
                   ? 'border-danger focus:border-danger focus:ring-danger/15'
                   : 'border-border focus:border-primary focus:ring-primary-ring'
               }`}
             />
-            {fieldErrors.nama_toko && (
+            {fieldErrors.nama_supplier && (
               <p role="alert" className="text-[12px] leading-[16px] text-danger">
-                {fieldErrors.nama_toko}
+                {fieldErrors.nama_supplier}
               </p>
             )}
           </div>
@@ -605,114 +594,123 @@ export function PelangganPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="flex flex-col gap-1.5">
               <label
-                htmlFor="pelanggan-pemilik"
-                className="text-[13.5px] leading-[18px] font-semibold text-text-primary"
-              >
-                Nama Pemilik
-              </label>
-              <input
-                id="pelanggan-pemilik"
-                name="nama_pemilik"
-                type="text"
-                maxLength={100}
-                value={formState.nama_pemilik}
-                onChange={(event) =>
-                  setFormState((prev) => ({
-                    ...prev,
-                    nama_pemilik: event.target.value,
-                  }))
-                }
-                placeholder="Contoh: Pak Budi"
-                className="h-[40px] w-full rounded-control border border-border bg-surface px-3 text-[14px] text-text-primary placeholder:text-text-placeholder focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary-ring"
-              />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="pelanggan-hp"
+                htmlFor="supplier-hp"
                 className="text-[13.5px] leading-[18px] font-semibold text-text-primary"
               >
                 No. HP
               </label>
               <input
-                id="pelanggan-hp"
+                id="supplier-hp"
                 name="no_hp"
                 type="tel"
                 maxLength={20}
                 value={formState.no_hp}
                 onChange={(event) =>
-                  setFormState((prev) => ({ ...prev, no_hp: event.target.value }))
+                  inputDataSupplier(
+                    formState.nama_supplier,
+                    event.target.value,
+                    formState.alamat,
+                    formState.catatan,
+                  )
                 }
                 placeholder="08xxxxxxxxxx"
                 className="h-[40px] w-full rounded-control border border-border bg-surface px-3 text-[14px] text-text-primary placeholder:text-text-placeholder focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary-ring"
               />
+              {fieldErrors.no_hp && (
+                <p role="alert" className="text-[12px] leading-[16px] text-danger">
+                  {fieldErrors.no_hp}
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="supplier-status"
+                className="text-[13.5px] leading-[18px] font-semibold text-text-primary"
+              >
+                Status <span className="text-danger font-normal">*</span>
+              </label>
+              <select
+                id="supplier-status"
+                name="status"
+                value={formState.status}
+                onChange={(event) =>
+                  inputDataSupplier(
+                    formState.nama_supplier,
+                    formState.no_hp,
+                    formState.alamat,
+                    formState.catatan,
+                    event.target.value as MasterStatus,
+                  )
+                }
+                className="h-[40px] w-full rounded-control border border-border bg-surface px-3 text-[14px] text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary-ring"
+              >
+                <option value="Aktif">Aktif</option>
+                <option value="Nonaktif">Nonaktif</option>
+              </select>
             </div>
           </div>
 
           <div className="flex flex-col gap-1.5">
             <label
-              htmlFor="pelanggan-alamat"
+              htmlFor="supplier-alamat"
               className="text-[13.5px] leading-[18px] font-semibold text-text-primary"
             >
               Alamat
             </label>
             <textarea
-              id="pelanggan-alamat"
+              id="supplier-alamat"
               name="alamat"
               rows={2}
               maxLength={255}
               value={formState.alamat}
               onChange={(event) =>
-                setFormState((prev) => ({ ...prev, alamat: event.target.value }))
+                inputDataSupplier(
+                  formState.nama_supplier,
+                  formState.no_hp,
+                  event.target.value,
+                  formState.catatan,
+                )
               }
-              placeholder="Alamat toko pelanggan"
+              placeholder="Alamat lengkap gudang atau kantor supplier"
               className="w-full rounded-control border border-border bg-surface px-3 py-2 text-[14px] text-text-primary placeholder:text-text-placeholder focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary-ring"
             />
+            {fieldErrors.alamat && (
+              <p role="alert" className="text-[12px] leading-[16px] text-danger">
+                {fieldErrors.alamat}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-col gap-1.5">
             <label
-              htmlFor="pelanggan-catatan"
+              htmlFor="supplier-catatan"
               className="text-[13.5px] leading-[18px] font-semibold text-text-primary"
             >
               Catatan
             </label>
             <textarea
-              id="pelanggan-catatan"
+              id="supplier-catatan"
               name="catatan"
               rows={2}
               maxLength={255}
               value={formState.catatan}
               onChange={(event) =>
-                setFormState((prev) => ({ ...prev, catatan: event.target.value }))
+                inputDataSupplier(
+                  formState.nama_supplier,
+                  formState.no_hp,
+                  formState.alamat,
+                  event.target.value,
+                )
               }
-              placeholder="Contoh: Pelanggan tetap pengambilan mingguan"
+              placeholder="Contoh: Supplier utama Minyakita, jadwal kirim Selasa & Jumat"
               className="w-full rounded-control border border-border bg-surface px-3 py-2 text-[14px] text-text-primary placeholder:text-text-placeholder focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary-ring"
             />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="pelanggan-status"
-              className="text-[13.5px] leading-[18px] font-semibold text-text-primary"
-            >
-              Status <span className="text-danger font-normal">*</span>
-            </label>
-            <select
-              id="pelanggan-status"
-              name="status"
-              value={formState.status}
-              onChange={(event) =>
-                setFormState((prev) => ({
-                  ...prev,
-                  status: event.target.value as MasterStatus,
-                }))
-              }
-              className="h-[40px] w-full rounded-control border border-border bg-surface px-3 text-[14px] text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary-ring"
-            >
-              <option value="Aktif">Aktif</option>
-              <option value="Nonaktif">Nonaktif</option>
-            </select>
+            {fieldErrors.catatan && (
+              <p role="alert" className="text-[12px] leading-[16px] text-danger">
+                {fieldErrors.catatan}
+              </p>
+            )}
           </div>
 
           <div className="pt-3 border-t border-border-subtle flex items-center justify-end gap-2">
@@ -730,45 +728,40 @@ export function PelangganPage() {
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-control bg-primary hover:bg-primary-hover active:bg-primary-active text-white text-[13.5px] leading-[18px] font-semibold shadow-card disabled:opacity-65 transition-colors"
             >
               {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-              <span>{editingPelanggan ? 'Simpan Perubahan' : 'Simpan Pelanggan'}</span>
+              <span>{editingSupplier ? 'Simpan Perubahan' : 'Simpan Supplier'}</span>
             </button>
           </div>
         </form>
       </Modal>
 
-      {/* Modal Konfirmasi */}
       <ConfirmActionModal
         isOpen={Boolean(confirmTarget)}
         onClose={() => !isConfirmProcessing && setConfirmTarget(null)}
         title={
           confirmTarget?.mode === 'delete'
-            ? 'Hapus Data Pelanggan'
-            : confirmTarget?.pelanggan.status === 'Aktif'
-              ? 'Nonaktifkan Pelanggan'
-              : 'Aktifkan Kembali Pelanggan'
+            ? 'Hapus Data Supplier'
+            : confirmTarget?.supplier.status === 'Aktif'
+              ? 'Nonaktifkan Supplier'
+              : 'Aktifkan Kembali Supplier'
         }
         description={
           confirmTarget?.mode === 'delete'
-            ? `Hapus permanen pelanggan "${confirmTarget.pelanggan.nama_toko}"? Jika pelanggan sudah memiliki transaksi penjualan, data hanya dapat dinonaktifkan.`
-            : confirmTarget?.pelanggan.status === 'Aktif'
-              ? `Nonaktifkan pelanggan "${confirmTarget.pelanggan.nama_toko}"? Pelanggan nonaktif tidak dapat dipilih pada Penjualan Baru.`
-              : `Aktifkan kembali pelanggan "${confirmTarget?.pelanggan.nama_toko ?? ''}" agar dapat dipilih pada Penjualan Baru?`
+            ? `Hapus supplier "${confirmTarget.supplier.nama_supplier}"? Jika belum pernah dipakai pembelian, data dihapus permanen; jika sudah pernah dipakai, statusnya otomatis diubah menjadi Nonaktif.`
+            : confirmTarget?.supplier.status === 'Aktif'
+              ? `Nonaktifkan supplier "${confirmTarget.supplier.nama_supplier}"? Supplier nonaktif tidak dapat dipilih pada Pembelian Baru.`
+              : `Aktifkan kembali supplier "${confirmTarget?.supplier.nama_supplier ?? ''}" agar dapat dipilih pada Pembelian Baru?`
         }
         confirmLabel={
           confirmTarget?.mode === 'delete'
-            ? 'Hapus Permanen'
-            : confirmTarget?.pelanggan.status === 'Aktif'
+            ? 'Hapus Supplier'
+            : confirmTarget?.supplier.status === 'Aktif'
               ? 'Nonaktifkan'
               : 'Aktifkan'
         }
         confirmTone={confirmTarget?.mode === 'delete' ? 'danger' : 'primary'}
         isProcessing={isConfirmProcessing}
         errorMessage={confirmError}
-        conflictActionLabel={isConfirmConflict ? 'Nonaktifkan Pelanggan' : undefined}
         onConfirm={() => void handleConfirmAction()}
-        onConflictAction={
-          isConfirmConflict ? () => void handleDeactivateFromConflict() : undefined
-        }
       />
     </div>
   );

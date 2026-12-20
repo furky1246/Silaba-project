@@ -46,7 +46,7 @@ const INITIAL_FORM_STATE: BarangFormState = {
   status: 'Aktif',
 };
 
-export function BarangPage() {
+export function HalamanDataBarang() {
   const [barangList, setBarangList] = useState<Barang[]>([]);
   const [batchList, setBatchList] = useState<BatchStokItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -57,12 +57,10 @@ export function BarangPage() {
   } | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
-  // Filter & Search
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'Semua' | MasterStatus>('Semua');
   const [stockFilter, setStockFilter] = useState<'Semua' | 'Tersedia' | 'Kosong'>('Semua');
 
-  // Form Modal
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingBarang, setEditingBarang] = useState<Barang | null>(null);
   const [formState, setFormState] = useState<BarangFormState>(INITIAL_FORM_STATE);
@@ -70,14 +68,28 @@ export function BarangPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Delete / Toggle Confirmation Modal
   const [confirmTarget, setConfirmTarget] = useState<{
     mode: 'delete' | 'toggle-status';
     barang: Barang;
   } | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
-  const [isConfirmConflict, setIsConfirmConflict] = useState(false);
   const [isConfirmProcessing, setIsConfirmProcessing] = useState(false);
+
+  const tampilDaftarBarang = useCallback(
+    (daftarBarang: Barang[], daftarBatch: BatchStokItem[]): void => {
+      setBarangList(daftarBarang);
+      setBatchList(daftarBatch);
+      setPageError(null);
+    },
+    [],
+  );
+
+  const tampilNotifikasi = (
+    pesan: string,
+    type: 'success' | 'error' = 'success',
+  ): void => {
+    setFeedback({ type, message: pesan });
+  };
 
   useEffect(() => {
     let isActive = true;
@@ -90,9 +102,10 @@ export function BarangPage() {
     ])
       .then(([barangRes, stokRes]) => {
         if (!isActive) return;
-        setBarangList(barangRes.data.data ?? []);
-        setBatchList(stokRes.data.data?.detail ?? []);
-        setPageError(null);
+        tampilDaftarBarang(
+          barangRes.data.data ?? [],
+          stokRes.data.data?.detail ?? [],
+        );
       })
       .catch((error) => {
         if (!isActive) return;
@@ -108,7 +121,7 @@ export function BarangPage() {
     return () => {
       isActive = false;
     };
-  }, [reloadNonce]);
+  }, [reloadNonce, tampilDaftarBarang]);
 
   const refreshData = useCallback(() => {
     setIsLoading(true);
@@ -136,7 +149,6 @@ export function BarangPage() {
       if (sisa > 0) {
         current.nilaiPersediaan += sisa * hpp;
         current.activeBatchCount += 1;
-        // Detail dari /laporan?jenis=stok sudah urut FIFO (tanggal ASC, id_batch ASC).
         if (current.hppFifoAktif === null) {
           current.hppFifoAktif = hpp;
         }
@@ -196,28 +208,48 @@ export function BarangPage() {
     });
   }, [barangList, searchQuery, statusFilter, stockFilter, stockSummaryByBarang]);
 
-  const openCreateModal = () => {
-    setEditingBarang(null);
-    setFormState(INITIAL_FORM_STATE);
+  const tampilFormBarang = (dataBarang?: Barang): void => {
+    if (dataBarang) {
+      setEditingBarang(dataBarang);
+      setFormState({
+        nama_barang: dataBarang.nama_barang,
+        satuan: dataBarang.satuan,
+        isi_per_dus: String(dataBarang.isi_per_dus),
+        status: dataBarang.status,
+      });
+    } else {
+      setEditingBarang(null);
+      setFormState(INITIAL_FORM_STATE);
+    }
     setFieldErrors({});
     setFormError(null);
     setIsFormOpen(true);
   };
 
-  const openEditModal = (barang: Barang) => {
-    setEditingBarang(barang);
+  const inputDataBarang = (
+    namaBarang: string,
+    satuan: string,
+    isiPerDus: string,
+    status: MasterStatus,
+  ): void => {
     setFormState({
-      nama_barang: barang.nama_barang,
-      satuan: barang.satuan,
-      isi_per_dus: String(barang.isi_per_dus),
-      status: barang.status,
+      nama_barang: namaBarang,
+      satuan,
+      isi_per_dus: isiPerDus,
+      status,
     });
-    setFieldErrors({});
-    setFormError(null);
-    setIsFormOpen(true);
+    if (namaBarang !== formState.nama_barang && fieldErrors.nama_barang) {
+      setFieldErrors((prev) => ({ ...prev, nama_barang: '' }));
+    }
+    if (satuan !== formState.satuan && fieldErrors.satuan) {
+      setFieldErrors((prev) => ({ ...prev, satuan: '' }));
+    }
+    if (isiPerDus !== formState.isi_per_dus && fieldErrors.isi_per_dus) {
+      setFieldErrors((prev) => ({ ...prev, isi_per_dus: '' }));
+    }
   };
 
-  const handleFormSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const klikSimpan = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     setFormError(null);
 
@@ -259,16 +291,10 @@ export function BarangPage() {
           `/barang/${editingBarang.id_barang}`,
           payload,
         );
-        setFeedback({
-          type: 'success',
-          message: res.data.message || 'Barang berhasil diperbarui.',
-        });
+        tampilNotifikasi(res.data.message || 'Barang berhasil diperbarui.', 'success');
       } else {
         const res = await api.post<ApiSuccessResponse<Barang>>('/barang', payload);
-        setFeedback({
-          type: 'success',
-          message: res.data.message || 'Barang berhasil ditambahkan.',
-        });
+        tampilNotifikasi(res.data.message || 'Barang berhasil ditambahkan.', 'success');
       }
 
       setIsFormOpen(false);
@@ -288,10 +314,16 @@ export function BarangPage() {
     }
   };
 
-  const openConfirmModal = (mode: 'delete' | 'toggle-status', barang: Barang) => {
-    setConfirmTarget({ mode, barang });
+  const klikHapus = (idBarang: number): void => {
+    const target = barangList.find((item) => item.id_barang === idBarang);
+    if (!target) return;
+    setConfirmTarget({ mode: 'delete', barang: target });
     setConfirmError(null);
-    setIsConfirmConflict(false);
+  };
+
+  const openToggleStatusModal = (barang: Barang): void => {
+    setConfirmTarget({ mode: 'toggle-status', barang });
+    setConfirmError(null);
   };
 
   const handleConfirmAction = async () => {
@@ -304,10 +336,7 @@ export function BarangPage() {
         const res = await api.delete<ApiSuccessResponse<unknown>>(
           `/barang/${confirmTarget.barang.id_barang}`,
         );
-        setFeedback({
-          type: 'success',
-          message: res.data.message || 'Barang berhasil dihapus.',
-        });
+        tampilNotifikasi(res.data.message || 'Barang berhasil dihapus.', 'success');
       } else {
         const nextStatus: MasterStatus =
           confirmTarget.barang.status === 'Aktif' ? 'Nonaktif' : 'Aktif';
@@ -315,12 +344,11 @@ export function BarangPage() {
           `/barang/${confirmTarget.barang.id_barang}`,
           { status: nextStatus },
         );
-        setFeedback({
-          type: 'success',
-          message:
-            res.data.message ||
+        tampilNotifikasi(
+          res.data.message ||
             `Status barang berhasil diubah menjadi ${nextStatus}.`,
-        });
+          'success',
+        );
       }
 
       setConfirmTarget(null);
@@ -328,8 +356,33 @@ export function BarangPage() {
     } catch (error) {
       const extracted = extractApiError(error, 'Gagal memproses aksi barang.');
       if (confirmTarget.mode === 'delete' && extracted.status === 409) {
-        setConfirmError(extracted.message);
-        setIsConfirmConflict(true);
+        if (confirmTarget.barang.status === 'Nonaktif') {
+          tampilNotifikasi(
+            `Barang "${confirmTarget.barang.nama_barang}" sudah pernah dipakai transaksi dan saat ini sudah berstatus Nonaktif.`,
+            'error',
+          );
+          setConfirmTarget(null);
+          return;
+        }
+
+        try {
+          await api.put<ApiSuccessResponse<Barang>>(
+            `/barang/${confirmTarget.barang.id_barang}`,
+            { status: 'Nonaktif' },
+          );
+          tampilNotifikasi(
+            `Barang "${confirmTarget.barang.nama_barang}" sudah pernah dipakai dalam transaksi sehingga dinonaktifkan sebagai gantinya.`,
+            'success',
+          );
+          setConfirmTarget(null);
+          refreshData();
+        } catch (deactivateError) {
+          const fallbackErr = extractApiError(
+            deactivateError,
+            'Gagal menonaktifkan barang.',
+          );
+          setConfirmError(fallbackErr.message);
+        }
       } else {
         setConfirmError(extracted.message);
       }
@@ -338,33 +391,8 @@ export function BarangPage() {
     }
   };
 
-  const handleDeactivateFromConflict = async () => {
-    if (!confirmTarget) return;
-    setIsConfirmProcessing(true);
-    setConfirmError(null);
-
-    try {
-      await api.put<ApiSuccessResponse<Barang>>(
-        `/barang/${confirmTarget.barang.id_barang}`,
-        { status: 'Nonaktif' },
-      );
-      setFeedback({
-        type: 'success',
-        message: `Barang "${confirmTarget.barang.nama_barang}" dinonaktifkan karena sudah memiliki riwayat transaksi.`,
-      });
-      setConfirmTarget(null);
-      refreshData();
-    } catch (error) {
-      const extracted = extractApiError(error, 'Gagal menonaktifkan barang.');
-      setConfirmError(extracted.message);
-    } finally {
-      setIsConfirmProcessing(false);
-    }
-  };
-
   return (
     <div className="max-w-6xl mx-auto flex flex-col gap-5">
-      {/* Header Context & Primary CTA */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[13px] leading-[18px] text-text-secondary">
           Kelola master barang grosir, satuan dus, dan status ketersediaan stok.
@@ -379,7 +407,7 @@ export function BarangPage() {
           </Link>
           <button
             type="button"
-            onClick={openCreateModal}
+            onClick={() => tampilFormBarang()}
             className="inline-flex items-center gap-1.5 rounded-control bg-primary hover:bg-primary-hover active:bg-primary-active px-3.5 py-2 text-[13px] leading-[18px] font-semibold text-white transition-colors shadow-card"
           >
             <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -388,7 +416,6 @@ export function BarangPage() {
         </div>
       </div>
 
-      {/* Feedback Banner */}
       {feedback && (
         <div
           role="status"
@@ -416,7 +443,6 @@ export function BarangPage() {
         </div>
       )}
 
-      {/* Error Banner */}
       {pageError && (
         <div
           role="alert"
@@ -437,7 +463,6 @@ export function BarangPage() {
         </div>
       )}
 
-      {/* Compact Metrics Strip */}
       <section
         aria-label="Ringkasan data barang"
         className="grid grid-cols-2 lg:grid-cols-4 gap-3.5"
@@ -476,9 +501,7 @@ export function BarangPage() {
         </div>
       </section>
 
-      {/* Filter & Data Table Card */}
       <section className="bg-surface border border-border rounded-card shadow-card overflow-hidden">
-        {/* Filter Toolbar */}
         <div className="p-4 border-b border-border-subtle flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[220px]">
             <Search
@@ -522,7 +545,6 @@ export function BarangPage() {
           </select>
         </div>
 
-        {/* Table Content */}
         {isLoading ? (
           <div className="p-5 flex flex-col gap-3">
             {[1, 2, 3, 4].map((row) => (
@@ -606,7 +628,7 @@ export function BarangPage() {
                         <div className="inline-flex items-center justify-end gap-1.5">
                           <button
                             type="button"
-                            onClick={() => openEditModal(item)}
+                            onClick={() => tampilFormBarang(item)}
                             title={`Ubah ${item.nama_barang}`}
                             aria-label={`Ubah ${item.nama_barang}`}
                             className="p-1.5 rounded-control border border-border bg-surface text-text-secondary hover:border-primary hover:text-primary transition-colors"
@@ -615,7 +637,7 @@ export function BarangPage() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => openConfirmModal('toggle-status', item)}
+                            onClick={() => openToggleStatusModal(item)}
                             title={
                               item.status === 'Aktif'
                                 ? `Nonaktifkan ${item.nama_barang}`
@@ -632,7 +654,7 @@ export function BarangPage() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => openConfirmModal('delete', item)}
+                            onClick={() => klikHapus(item.id_barang)}
                             title={`Hapus ${item.nama_barang}`}
                             aria-label={`Hapus ${item.nama_barang}`}
                             className="p-1.5 rounded-control border border-border bg-surface text-text-secondary hover:border-danger-border hover:bg-danger-soft hover:text-danger transition-colors"
@@ -650,7 +672,6 @@ export function BarangPage() {
         )}
       </section>
 
-      {/* Modal Tambah / Ubah Barang */}
       <Modal
         isOpen={isFormOpen}
         onClose={() => !isSubmitting && setIsFormOpen(false)}
@@ -662,7 +683,7 @@ export function BarangPage() {
         }
         testId="barang-form-modal"
       >
-        <form onSubmit={handleFormSubmit} noValidate className="flex flex-col gap-4">
+        <form onSubmit={klikSimpan} noValidate className="flex flex-col gap-4">
           {formError && (
             <div
               role="alert"
@@ -686,12 +707,14 @@ export function BarangPage() {
               type="text"
               maxLength={100}
               value={formState.nama_barang}
-              onChange={(event) => {
-                setFormState((prev) => ({ ...prev, nama_barang: event.target.value }));
-                if (fieldErrors.nama_barang) {
-                  setFieldErrors((prev) => ({ ...prev, nama_barang: '' }));
-                }
-              }}
+              onChange={(event) =>
+                inputDataBarang(
+                  event.target.value,
+                  formState.satuan,
+                  formState.isi_per_dus,
+                  formState.status,
+                )
+              }
               placeholder="Contoh: Minyakita 1L"
               aria-invalid={Boolean(fieldErrors.nama_barang)}
               className={`h-[40px] w-full rounded-control border bg-surface px-3 text-[14px] text-text-primary placeholder:text-text-placeholder focus:outline-none focus:ring-2 ${
@@ -721,12 +744,14 @@ export function BarangPage() {
                 type="text"
                 maxLength={20}
                 value={formState.satuan}
-                onChange={(event) => {
-                  setFormState((prev) => ({ ...prev, satuan: event.target.value }));
-                  if (fieldErrors.satuan) {
-                    setFieldErrors((prev) => ({ ...prev, satuan: '' }));
-                  }
-                }}
+                onChange={(event) =>
+                  inputDataBarang(
+                    formState.nama_barang,
+                    event.target.value,
+                    formState.isi_per_dus,
+                    formState.status,
+                  )
+                }
                 placeholder="dus"
                 aria-invalid={Boolean(fieldErrors.satuan)}
                 className={`h-[40px] w-full rounded-control border bg-surface px-3 text-[14px] text-text-primary placeholder:text-text-placeholder focus:outline-none focus:ring-2 ${
@@ -756,12 +781,14 @@ export function BarangPage() {
                 min={1}
                 step={1}
                 value={formState.isi_per_dus}
-                onChange={(event) => {
-                  setFormState((prev) => ({ ...prev, isi_per_dus: event.target.value }));
-                  if (fieldErrors.isi_per_dus) {
-                    setFieldErrors((prev) => ({ ...prev, isi_per_dus: '' }));
-                  }
-                }}
+                onChange={(event) =>
+                  inputDataBarang(
+                    formState.nama_barang,
+                    formState.satuan,
+                    event.target.value,
+                    formState.status,
+                  )
+                }
                 placeholder="12"
                 aria-invalid={Boolean(fieldErrors.isi_per_dus)}
                 className={`h-[40px] w-full rounded-control border bg-surface px-3 text-[14px] text-text-primary tabular-nums placeholder:text-text-placeholder focus:outline-none focus:ring-2 ${
@@ -790,10 +817,12 @@ export function BarangPage() {
               name="status"
               value={formState.status}
               onChange={(event) =>
-                setFormState((prev) => ({
-                  ...prev,
-                  status: event.target.value as MasterStatus,
-                }))
+                inputDataBarang(
+                  formState.nama_barang,
+                  formState.satuan,
+                  formState.isi_per_dus,
+                  event.target.value as MasterStatus,
+                )
               }
               className="h-[40px] w-full rounded-control border border-border bg-surface px-3 text-[14px] text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary-ring"
             >
@@ -826,7 +855,6 @@ export function BarangPage() {
         </form>
       </Modal>
 
-      {/* Modal Konfirmasi Hapus / Ubah Status */}
       <ConfirmActionModal
         isOpen={Boolean(confirmTarget)}
         onClose={() => !isConfirmProcessing && setConfirmTarget(null)}
@@ -839,14 +867,14 @@ export function BarangPage() {
         }
         description={
           confirmTarget?.mode === 'delete'
-            ? `Hapus permanen barang "${confirmTarget.barang.nama_barang}"? Jika barang sudah dipakai transaksi, sistem akan menolak penghapusan dan menawarkan opsi nonaktifkan.`
+            ? `Hapus barang "${confirmTarget.barang.nama_barang}"? Jika belum pernah dipakai transaksi, barang dihapus permanen; jika sudah pernah dipakai, statusnya akan otomatis diubah menjadi Nonaktif.`
             : confirmTarget?.barang.status === 'Aktif'
               ? `Nonaktifkan barang "${confirmTarget.barang.nama_barang}"? Barang nonaktif tetap tampil pada riwayat, tetapi tidak bisa dipakai transaksi baru.`
               : `Aktifkan kembali barang "${confirmTarget?.barang.nama_barang ?? ''}" agar dapat dipilih pada transaksi pembelian dan penjualan baru?`
         }
         confirmLabel={
           confirmTarget?.mode === 'delete'
-            ? 'Hapus Permanen'
+            ? 'Hapus Barang'
             : confirmTarget?.barang.status === 'Aktif'
               ? 'Nonaktifkan'
               : 'Aktifkan'
@@ -854,11 +882,7 @@ export function BarangPage() {
         confirmTone={confirmTarget?.mode === 'delete' ? 'danger' : 'primary'}
         isProcessing={isConfirmProcessing}
         errorMessage={confirmError}
-        conflictActionLabel={isConfirmConflict ? 'Nonaktifkan Barang' : undefined}
         onConfirm={() => void handleConfirmAction()}
-        onConflictAction={
-          isConfirmConflict ? () => void handleDeactivateFromConflict() : undefined
-        }
       />
     </div>
   );

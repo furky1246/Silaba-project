@@ -6,6 +6,7 @@ import {
   Info,
   Loader2,
   RefreshCw,
+  Search,
   ShoppingCart,
 } from 'lucide-react';
 import api from '../lib/api';
@@ -18,7 +19,9 @@ import {
 import type { ApiSuccessResponse } from '../types/auth';
 import type {
   CreatePembelianResponseData,
+  PembelianFormBarang,
   PembelianFormData,
+  PembelianFormSupplier,
   PembelianPayload,
 } from '../types/transaksi';
 
@@ -32,10 +35,11 @@ interface PembelianFormState {
   biaya_bahan_bakar: string;
 }
 
-export function PembelianBaruPage() {
+export function HalamanPembelianBaru() {
   const navigate = useNavigate();
 
-  const [formData, setFormData] = useState<PembelianFormData | null>(null);
+  const [suppliers, setSuppliers] = useState<PembelianFormSupplier[]>([]);
+  const [barangs, setBarangs] = useState<PembelianFormBarang[]>([]);
   const [isLoadingOptions, setIsLoadingOptions] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -53,6 +57,23 @@ export function PembelianBaruPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [lookupKeyword, setLookupKeyword] = useState('');
+
+  const tampilFormPembelian = useCallback(
+    (
+      daftarSupplier: PembelianFormSupplier[],
+      daftarBarang: PembelianFormBarang[],
+    ): void => {
+      setSuppliers(daftarSupplier);
+      setBarangs(daftarBarang);
+      setLoadError(null);
+    },
+    [],
+  );
+
+  const tampilNotifikasi = (pesan: string): void => {
+    setFormError(pesan);
+  };
 
   useEffect(() => {
     let isActive = true;
@@ -61,8 +82,10 @@ export function PembelianBaruPage() {
       .get<ApiSuccessResponse<PembelianFormData>>('/pembelian/form-data')
       .then((res) => {
         if (!isActive) return;
-        setFormData(res.data.data);
-        setLoadError(null);
+        tampilFormPembelian(
+          res.data.data?.supplier ?? [],
+          res.data.data?.barang ?? [],
+        );
       })
       .catch((error) => {
         if (!isActive) return;
@@ -81,7 +104,7 @@ export function PembelianBaruPage() {
     return () => {
       isActive = false;
     };
-  }, [reloadNonce]);
+  }, [reloadNonce, tampilFormPembelian]);
 
   const handleReloadOptions = useCallback(() => {
     setIsLoadingOptions(true);
@@ -89,8 +112,29 @@ export function PembelianBaruPage() {
     setReloadNonce((n) => n + 1);
   }, []);
 
-  const suppliers = useMemo(() => formData?.supplier ?? [], [formData]);
-  const barangs = useMemo(() => formData?.barang ?? [], [formData]);
+  const cariSupplierAtauBarang = (kataKunci: string): void => {
+    setLookupKeyword(kataKunci);
+  };
+
+  const normalizedKeyword = lookupKeyword.trim().toLowerCase();
+  const filteredSuppliers = useMemo(() => {
+    if (!normalizedKeyword) return suppliers;
+    return suppliers.filter((s) =>
+      s.nama_supplier.toLowerCase().includes(normalizedKeyword),
+    );
+  }, [suppliers, normalizedKeyword]);
+
+  const filteredBarangs = useMemo(() => {
+    if (!normalizedKeyword) return barangs;
+    return barangs.filter((b) =>
+      b.nama_barang.toLowerCase().includes(normalizedKeyword),
+    );
+  }, [barangs, normalizedKeyword]);
+
+  const isLookupNotFound =
+    Boolean(normalizedKeyword) &&
+    filteredSuppliers.length === 0 &&
+    filteredBarangs.length === 0;
 
   const selectedBarang = useMemo(
     () =>
@@ -98,7 +142,6 @@ export function PembelianBaruPage() {
     [barangs, formState.id_barang],
   );
 
-  // Perhitungan pratinjau real-time mengikuti rumus UC-05.
   const calculation = useMemo(() => {
     const jumlah = Number(formState.jumlah) || 0;
     const hargaBeli = Number(formState.harga_beli_per_dus) || 0;
@@ -107,7 +150,8 @@ export function PembelianBaruPage() {
 
     const subtotalPembelian =
       jumlah > 0 && hargaBeli > 0 ? jumlah * hargaBeli : 0;
-    const totalModal = subtotalPembelian + Math.max(0, biayaBongkar) + Math.max(0, biayaBbm);
+    const totalModal =
+      subtotalPembelian + Math.max(0, biayaBongkar) + Math.max(0, biayaBbm);
     const hppPerDus = jumlah > 0 && totalModal > 0 ? totalModal / jumlah : 0;
 
     return {
@@ -121,14 +165,28 @@ export function PembelianBaruPage() {
     };
   }, [formState]);
 
-  const clearFieldError = (key: string) => {
-    if (fieldErrors[key]) {
-      setFieldErrors((prev) => ({ ...prev, [key]: '' }));
+  const inputDataPembelian = (
+    dataPembelian: Partial<PembelianFormState>,
+  ): void => {
+    setFormState((prev) => ({ ...prev, ...dataPembelian }));
+    const keys = Object.keys(dataPembelian);
+    if (keys.length > 0) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        for (const key of keys) {
+          if (next[key]) next[key] = '';
+        }
+        return next;
+      });
     }
     if (formError) setFormError(null);
   };
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const batalPembelian = (): void => {
+    navigate('/pembelian');
+  };
+
+  const klikSimpan = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     setFormError(null);
 
@@ -208,7 +266,7 @@ export function PembelianBaruPage() {
       if (extracted.status === 422 && Object.keys(extracted.fieldErrors).length > 0) {
         setFieldErrors(extracted.fieldErrors);
       } else {
-        setFormError(extracted.message);
+        tampilNotifikasi(extracted.message);
       }
     } finally {
       setIsSubmitting(false);
@@ -217,7 +275,6 @@ export function PembelianBaruPage() {
 
   return (
     <div className="max-w-6xl mx-auto flex flex-col gap-5">
-      {/* Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[13px] leading-[18px] text-text-secondary">
           Catat transaksi pembelian dari supplier aktif untuk membentuk batch stok baru secara atomik.
@@ -231,7 +288,6 @@ export function PembelianBaruPage() {
         </Link>
       </div>
 
-      {/* Load Error */}
       {loadError && (
         <div
           role="alert"
@@ -252,7 +308,6 @@ export function PembelianBaruPage() {
         </div>
       )}
 
-      {/* Missing Master Data Warning */}
       {!isLoadingOptions && !loadError && (suppliers.length === 0 || barangs.length === 0) && (
         <div className="rounded-card border border-warning-border bg-warning-soft px-4 py-3 text-[13px] leading-[19px] text-warning flex flex-wrap items-center justify-between gap-2">
           <span>
@@ -269,9 +324,7 @@ export function PembelianBaruPage() {
         </div>
       )}
 
-      {/* 2-Column Content */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Form Card */}
         <section className="lg:col-span-7 bg-surface border border-border rounded-card shadow-card p-5 sm:p-6">
           <h2 className="text-[16px] leading-[22px] font-bold text-text-primary pb-4 border-b border-border-subtle">
             Formulir Pembelian Barang
@@ -285,7 +338,7 @@ export function PembelianBaruPage() {
             </div>
           ) : (
             <form
-              onSubmit={handleSubmit}
+              onSubmit={klikSimpan}
               noValidate
               className="pt-5 flex flex-col gap-4"
               data-testid="pembelian-form"
@@ -300,6 +353,42 @@ export function PembelianBaruPage() {
                 </div>
               )}
 
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="pembelian-cari-master"
+                  className="text-[12.5px] leading-[16px] font-semibold text-text-secondary"
+                >
+                  Cari Supplier atau Barang Aktif
+                </label>
+                <div className="relative">
+                  <Search
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-text-placeholder"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="pembelian-cari-master"
+                    type="search"
+                    value={lookupKeyword}
+                    onChange={(event) => cariSupplierAtauBarang(event.target.value)}
+                    placeholder="Ketik nama supplier atau barang untuk menyaring pilihan..."
+                    className="h-[38px] w-full rounded-control border border-border bg-canvas/60 pl-9 pr-3 text-[13.5px] text-text-primary placeholder:text-text-placeholder focus:bg-surface focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary-ring"
+                  />
+                </div>
+                {isLookupNotFound && (
+                  <div
+                    role="alert"
+                    data-testid="pembelian-lookup-not-found"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-warning-border bg-warning-soft px-3 py-2 text-[12.5px] leading-[17px] text-warning"
+                  >
+                    <span>Supplier atau barang belum tersedia</span>
+                    <div className="flex items-center gap-3 font-semibold underline">
+                      <Link to="/pembelian/supplier">Data Supplier</Link>
+                      <Link to="/barang">Data Barang</Link>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-1.5">
                   <label
@@ -313,10 +402,9 @@ export function PembelianBaruPage() {
                     name="tanggal"
                     type="date"
                     value={formState.tanggal}
-                    onChange={(event) => {
-                      setFormState((prev) => ({ ...prev, tanggal: event.target.value }));
-                      clearFieldError('tanggal');
-                    }}
+                    onChange={(event) =>
+                      inputDataPembelian({ tanggal: event.target.value })
+                    }
                     aria-invalid={Boolean(fieldErrors.tanggal)}
                     className={`h-[40px] w-full rounded-control border bg-surface px-3 text-[14px] text-text-primary tabular-nums focus:outline-none focus:ring-2 ${
                       fieldErrors.tanggal
@@ -342,13 +430,9 @@ export function PembelianBaruPage() {
                     id="pembelian-supplier"
                     name="id_supplier"
                     value={formState.id_supplier}
-                    onChange={(event) => {
-                      setFormState((prev) => ({
-                        ...prev,
-                        id_supplier: event.target.value,
-                      }));
-                      clearFieldError('id_supplier');
-                    }}
+                    onChange={(event) =>
+                      inputDataPembelian({ id_supplier: event.target.value })
+                    }
                     aria-invalid={Boolean(fieldErrors.id_supplier)}
                     className={`h-[40px] w-full rounded-control border bg-surface px-3 text-[14px] text-text-primary focus:outline-none focus:ring-2 ${
                       fieldErrors.id_supplier
@@ -357,7 +441,7 @@ export function PembelianBaruPage() {
                     }`}
                   >
                     <option value="">-- Pilih Supplier --</option>
-                    {suppliers.map((sup) => (
+                    {filteredSuppliers.map((sup) => (
                       <option key={sup.id_supplier} value={String(sup.id_supplier)}>
                         {sup.nama_supplier}
                       </option>
@@ -382,10 +466,9 @@ export function PembelianBaruPage() {
                   id="pembelian-barang"
                   name="id_barang"
                   value={formState.id_barang}
-                  onChange={(event) => {
-                    setFormState((prev) => ({ ...prev, id_barang: event.target.value }));
-                    clearFieldError('id_barang');
-                  }}
+                  onChange={(event) =>
+                    inputDataPembelian({ id_barang: event.target.value })
+                  }
                   aria-invalid={Boolean(fieldErrors.id_barang)}
                   className={`h-[40px] w-full rounded-control border bg-surface px-3 text-[14px] text-text-primary focus:outline-none focus:ring-2 ${
                     fieldErrors.id_barang
@@ -394,7 +477,7 @@ export function PembelianBaruPage() {
                   }`}
                 >
                   <option value="">-- Pilih Barang --</option>
-                  {barangs.map((item) => (
+                  {filteredBarangs.map((item) => (
                     <option key={item.id_barang} value={String(item.id_barang)}>
                       {item.nama_barang} (1 {item.satuan} = {item.isi_per_dus} pcs)
                     </option>
@@ -423,10 +506,9 @@ export function PembelianBaruPage() {
                     min={1}
                     step={1}
                     value={formState.jumlah}
-                    onChange={(event) => {
-                      setFormState((prev) => ({ ...prev, jumlah: event.target.value }));
-                      clearFieldError('jumlah');
-                    }}
+                    onChange={(event) =>
+                      inputDataPembelian({ jumlah: event.target.value })
+                    }
                     placeholder="Contoh: 50"
                     aria-invalid={Boolean(fieldErrors.jumlah)}
                     className={`h-[40px] w-full rounded-control border bg-surface px-3 text-[14px] text-text-primary tabular-nums focus:outline-none focus:ring-2 ${
@@ -457,13 +539,9 @@ export function PembelianBaruPage() {
                     min={1}
                     step="any"
                     value={formState.harga_beli_per_dus}
-                    onChange={(event) => {
-                      setFormState((prev) => ({
-                        ...prev,
-                        harga_beli_per_dus: event.target.value,
-                      }));
-                      clearFieldError('harga_beli_per_dus');
-                    }}
+                    onChange={(event) =>
+                      inputDataPembelian({ harga_beli_per_dus: event.target.value })
+                    }
                     placeholder="Contoh: 150000"
                     aria-invalid={Boolean(fieldErrors.harga_beli_per_dus)}
                     className={`h-[40px] w-full rounded-control border bg-surface px-3 text-[14px] text-text-primary tabular-nums focus:outline-none focus:ring-2 ${
@@ -495,13 +573,9 @@ export function PembelianBaruPage() {
                     min={0}
                     step="any"
                     value={formState.biaya_bongkar}
-                    onChange={(event) => {
-                      setFormState((prev) => ({
-                        ...prev,
-                        biaya_bongkar: event.target.value,
-                      }));
-                      clearFieldError('biaya_bongkar');
-                    }}
+                    onChange={(event) =>
+                      inputDataPembelian({ biaya_bongkar: event.target.value })
+                    }
                     placeholder="0 (opsional)"
                     aria-invalid={Boolean(fieldErrors.biaya_bongkar)}
                     className={`h-[40px] w-full rounded-control border bg-surface px-3 text-[14px] text-text-primary tabular-nums focus:outline-none focus:ring-2 ${
@@ -531,13 +605,9 @@ export function PembelianBaruPage() {
                     min={0}
                     step="any"
                     value={formState.biaya_bahan_bakar}
-                    onChange={(event) => {
-                      setFormState((prev) => ({
-                        ...prev,
-                        biaya_bahan_bakar: event.target.value,
-                      }));
-                      clearFieldError('biaya_bahan_bakar');
-                    }}
+                    onChange={(event) =>
+                      inputDataPembelian({ biaya_bahan_bakar: event.target.value })
+                    }
                     placeholder="0 (opsional)"
                     aria-invalid={Boolean(fieldErrors.biaya_bahan_bakar)}
                     className={`h-[40px] w-full rounded-control border bg-surface px-3 text-[14px] text-text-primary tabular-nums focus:outline-none focus:ring-2 ${
@@ -555,12 +625,13 @@ export function PembelianBaruPage() {
               </div>
 
               <div className="pt-3 border-t border-border-subtle flex flex-wrap items-center justify-end gap-2">
-                <Link
-                  to="/pembelian"
+                <button
+                  type="button"
+                  onClick={batalPembelian}
                   className="px-4 py-2 rounded-control border border-border bg-surface text-[13.5px] leading-[18px] font-semibold text-text-secondary hover:bg-canvas hover:text-text-primary transition-colors"
                 >
                   Batal
-                </Link>
+                </button>
                 <button
                   type="submit"
                   disabled={
@@ -582,7 +653,6 @@ export function PembelianBaruPage() {
           )}
         </section>
 
-        {/* Real-time Calculation Summary Card */}
         <aside className="lg:col-span-5 bg-surface border border-border rounded-card shadow-card p-5 flex flex-col gap-4 lg:sticky lg:top-20">
           <div className="pb-3 border-b border-border-subtle">
             <h2 className="text-[15.5px] leading-[22px] font-bold text-text-primary">

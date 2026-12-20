@@ -42,7 +42,7 @@ const INITIAL_PASSWORD_STATE: PasswordFormState = {
   password_baru_confirmation: '',
 };
 
-export function PengaturanPage() {
+export function HalamanPengaturan() {
   const navigate = useNavigate();
 
   const [pengaturan, setPengaturan] = useState<PengaturanData | null>(null);
@@ -56,7 +56,6 @@ export function PengaturanPage() {
   const [pageError, setPageError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
-  // Save Toko state
   const [tokoFieldErrors, setTokoFieldErrors] = useState<Record<string, string>>({});
   const [tokoFeedback, setTokoFeedback] = useState<{
     type: 'success' | 'error';
@@ -64,7 +63,6 @@ export function PengaturanPage() {
   } | null>(null);
   const [isSavingToko, setIsSavingToko] = useState(false);
 
-  // Modal Ganti Password (node-id=60-866)
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [passwordForm, setPasswordForm] = useState<PasswordFormState>(
     INITIAL_PASSWORD_STATE,
@@ -76,6 +74,17 @@ export function PengaturanPage() {
   const [pwFormError, setPwFormError] = useState<string | null>(null);
   const [isSavingPassword, setIsSavingPassword] = useState(false);
 
+  const tampilHalamanPengaturan = useCallback((dataPengaturanToko: PengaturanData): void => {
+    setPengaturan(dataPengaturanToko);
+    setTokoForm({
+      nama_toko: dataPengaturanToko.informasi_toko?.nama_toko ?? '',
+      alamat: dataPengaturanToko.informasi_toko?.alamat ?? '',
+      no_hp: dataPengaturanToko.informasi_toko?.no_hp ?? '',
+      footer_nota: dataPengaturanToko.informasi_toko?.footer_nota ?? '',
+    });
+    setPageError(null);
+  }, []);
+
   useEffect(() => {
     let isActive = true;
 
@@ -83,15 +92,7 @@ export function PengaturanPage() {
       .get<ApiSuccessResponse<PengaturanData>>('/pengaturan')
       .then((res) => {
         if (!isActive) return;
-        const data = res.data.data;
-        setPengaturan(data);
-        setTokoForm({
-          nama_toko: data.informasi_toko?.nama_toko ?? '',
-          alamat: data.informasi_toko?.alamat ?? '',
-          no_hp: data.informasi_toko?.no_hp ?? '',
-          footer_nota: data.informasi_toko?.footer_nota ?? '',
-        });
-        setPageError(null);
+        tampilHalamanPengaturan(res.data.data);
       })
       .catch((error) => {
         if (!isActive) return;
@@ -110,7 +111,7 @@ export function PengaturanPage() {
     return () => {
       isActive = false;
     };
-  }, [reloadNonce]);
+  }, [reloadNonce, tampilHalamanPengaturan]);
 
   const handleRetry = useCallback(() => {
     setIsLoading(true);
@@ -118,83 +119,113 @@ export function PengaturanPage() {
     setReloadNonce((n) => n + 1);
   }, []);
 
-  const handleSaveToko = async (event: FormEvent<HTMLFormElement>) => {
+  const tampilPesan = (pesan: string, type: 'success' | 'error' = 'success'): void => {
+    setTokoFeedback({ type, message: pesan });
+  };
+
+  const ubahInformasiToko = (dataPengaturan: Partial<TokoFormState>): void => {
+    setTokoForm((prev) => ({ ...prev, ...dataPengaturan }));
+    const changedKeys = Object.keys(dataPengaturan);
+    if (changedKeys.length > 0) {
+      setTokoFieldErrors((prev) => {
+        const next = { ...prev };
+        for (const key of changedKeys) {
+          if (next[key]) next[key] = '';
+        }
+        return next;
+      });
+    }
+  };
+
+  const inputUbahPassword = (
+    passwordLama: string,
+    passwordBaru: string,
+    konfirmasiPassword: string,
+  ): void => {
+    setPasswordForm({
+      password_lama: passwordLama,
+      password_baru: passwordBaru,
+      password_baru_confirmation: konfirmasiPassword,
+    });
+    if (passwordLama !== passwordForm.password_lama && pwFieldErrors.password_lama) {
+      setPwFieldErrors((prev) => ({ ...prev, password_lama: '' }));
+    }
+    if (passwordBaru !== passwordForm.password_baru && pwFieldErrors.password_baru) {
+      setPwFieldErrors((prev) => ({ ...prev, password_baru: '' }));
+    }
+    if (
+      konfirmasiPassword !== passwordForm.password_baru_confirmation &&
+      pwFieldErrors.password_baru_confirmation
+    ) {
+      setPwFieldErrors((prev) => ({ ...prev, password_baru_confirmation: '' }));
+    }
+  };
+
+  const klikSimpan = async (
+    event: FormEvent<HTMLFormElement>,
+    mode: 'toko' | 'password',
+  ): Promise<void> => {
     event.preventDefault();
-    setTokoFeedback(null);
 
-    const nextErrors: Record<string, string> = {};
-    const nama = tokoForm.nama_toko.trim();
-    const alamat = tokoForm.alamat.trim();
-    const noHp = tokoForm.no_hp.trim();
+    if (mode === 'toko') {
+      setTokoFeedback(null);
 
-    if (!nama) nextErrors.nama_toko = 'Field wajib diisi';
-    if (!alamat) nextErrors.alamat = 'Field wajib diisi';
-    if (!noHp) nextErrors.no_hp = 'Field wajib diisi';
+      const nextErrors: Record<string, string> = {};
+      const nama = tokoForm.nama_toko.trim();
+      const alamat = tokoForm.alamat.trim();
+      const noHp = tokoForm.no_hp.trim();
 
-    if (Object.keys(nextErrors).length > 0) {
-      setTokoFieldErrors(nextErrors);
+      if (!nama) nextErrors.nama_toko = 'Field wajib diisi';
+      if (!alamat) nextErrors.alamat = 'Field wajib diisi';
+      if (!noHp) nextErrors.no_hp = 'Field wajib diisi';
+
+      if (Object.keys(nextErrors).length > 0) {
+        setTokoFieldErrors(nextErrors);
+        return;
+      }
+
+      const payload: UpdateTokoPayload = {
+        nama_toko: nama,
+        alamat,
+        no_hp: noHp,
+        footer_nota: tokoForm.footer_nota.trim() || null,
+      };
+
+      setTokoFieldErrors({});
+      setIsSavingToko(true);
+
+      try {
+        const res = await api.put<ApiSuccessResponse<InformasiToko>>(
+          '/pengaturan/toko',
+          payload,
+        );
+        const updated = res.data.data;
+        setPengaturan((prev) =>
+          prev ? { ...prev, informasi_toko: updated } : prev,
+        );
+        setTokoForm({
+          nama_toko: updated.nama_toko,
+          alamat: updated.alamat,
+          no_hp: updated.no_hp,
+          footer_nota: updated.footer_nota ?? '',
+        });
+        tampilPesan(res.data.message || 'Informasi toko berhasil diperbarui.', 'success');
+      } catch (error) {
+        const extracted = extractApiError(
+          error,
+          'Gagal memperbarui informasi toko.',
+        );
+        if (extracted.status === 422 && Object.keys(extracted.fieldErrors).length > 0) {
+          setTokoFieldErrors(extracted.fieldErrors);
+        } else {
+          tampilPesan(extracted.message, 'error');
+        }
+      } finally {
+        setIsSavingToko(false);
+      }
       return;
     }
 
-    const payload: UpdateTokoPayload = {
-      nama_toko: nama,
-      alamat,
-      no_hp: noHp,
-      footer_nota: tokoForm.footer_nota.trim() || null,
-    };
-
-    setTokoFieldErrors({});
-    setIsSavingToko(true);
-
-    try {
-      const res = await api.put<ApiSuccessResponse<InformasiToko>>(
-        '/pengaturan/toko',
-        payload,
-      );
-      const updated = res.data.data;
-      setPengaturan((prev) =>
-        prev ? { ...prev, informasi_toko: updated } : prev,
-      );
-      setTokoForm({
-        nama_toko: updated.nama_toko,
-        alamat: updated.alamat,
-        no_hp: updated.no_hp,
-        footer_nota: updated.footer_nota ?? '',
-      });
-      setTokoFeedback({
-        type: 'success',
-        message: res.data.message || 'Informasi toko berhasil diperbarui.',
-      });
-    } catch (error) {
-      const extracted = extractApiError(
-        error,
-        'Gagal memperbarui informasi toko.',
-      );
-      if (extracted.status === 422 && Object.keys(extracted.fieldErrors).length > 0) {
-        setTokoFieldErrors(extracted.fieldErrors);
-      } else {
-        setTokoFeedback({
-          type: 'error',
-          message: extracted.message,
-        });
-      }
-    } finally {
-      setIsSavingToko(false);
-    }
-  };
-
-  const openPasswordModal = () => {
-    setPasswordForm(INITIAL_PASSWORD_STATE);
-    setShowOldPw(false);
-    setShowNewPw(false);
-    setShowConfirmPw(false);
-    setPwFieldErrors({});
-    setPwFormError(null);
-    setIsPasswordModalOpen(true);
-  };
-
-  const handlePasswordSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
     setPwFormError(null);
 
     const nextErrors: Record<string, string> = {};
@@ -235,7 +266,6 @@ export function PengaturanPage() {
         '/pengaturan/password',
         payload,
       );
-      // Backend mencabut seluruh token saat password berubah; arahkan ke /login.
       clearStoredAuth();
       window.dispatchEvent(new CustomEvent(AUTH_UNAUTHORIZED_EVENT));
       setIsPasswordModalOpen(false);
@@ -255,13 +285,22 @@ export function PengaturanPage() {
     }
   };
 
+  const openPasswordModal = () => {
+    setPasswordForm(INITIAL_PASSWORD_STATE);
+    setShowOldPw(false);
+    setShowNewPw(false);
+    setShowConfirmPw(false);
+    setPwFieldErrors({});
+    setPwFormError(null);
+    setIsPasswordModalOpen(true);
+  };
+
   return (
     <div className="max-w-5xl mx-auto flex flex-col gap-5">
       <p className="text-[13px] leading-[18px] text-text-secondary">
         Kelola identitas Toko Putra Sentosa, catatan footer nota cetak, dan keamanan password akun pemilik.
       </p>
 
-      {/* Error Banner */}
       {pageError && (
         <div
           role="alert"
@@ -282,7 +321,6 @@ export function PengaturanPage() {
         </div>
       )}
 
-      {/* Notice if pengaturan_toko (id=1) belum tersedia di database */}
       {!isLoading && !pageError && pengaturan && pengaturan.informasi_toko === null && (
         <div
           role="note"
@@ -295,7 +333,6 @@ export function PengaturanPage() {
         </div>
       )}
 
-      {/* Feedback Banner */}
       {tokoFeedback && (
         <div
           role="status"
@@ -331,14 +368,12 @@ export function PengaturanPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Bagian 1 & 2: Informasi Toko + Pengaturan Nota (disimpan atomik via PUT /pengaturan/toko) */}
           <form
-            onSubmit={handleSaveToko}
+            onSubmit={(event) => klikSimpan(event, 'toko')}
             noValidate
             className="lg:col-span-8 flex flex-col gap-5"
             data-testid="pengaturan-toko-form"
           >
-            {/* Bagian 1: Informasi Toko */}
             <section className="bg-surface border border-border rounded-card shadow-card p-5 sm:p-6 flex flex-col gap-4">
               <div className="flex items-center gap-2.5 pb-3.5 border-b border-border-subtle">
                 <span className="h-8 w-8 rounded-control bg-primary-soft text-primary flex items-center justify-center shrink-0">
@@ -368,15 +403,9 @@ export function PengaturanPage() {
                     type="text"
                     maxLength={100}
                     value={tokoForm.nama_toko}
-                    onChange={(event) => {
-                      setTokoForm((prev) => ({
-                        ...prev,
-                        nama_toko: event.target.value,
-                      }));
-                      if (tokoFieldErrors.nama_toko) {
-                        setTokoFieldErrors((prev) => ({ ...prev, nama_toko: '' }));
-                      }
-                    }}
+                    onChange={(event) =>
+                      ubahInformasiToko({ nama_toko: event.target.value })
+                    }
                     aria-invalid={Boolean(tokoFieldErrors.nama_toko)}
                     className={`h-[40px] w-full rounded-control border bg-surface px-3 text-[14px] text-text-primary focus:outline-none focus:ring-2 ${
                       tokoFieldErrors.nama_toko
@@ -404,15 +433,9 @@ export function PengaturanPage() {
                     type="tel"
                     maxLength={20}
                     value={tokoForm.no_hp}
-                    onChange={(event) => {
-                      setTokoForm((prev) => ({
-                        ...prev,
-                        no_hp: event.target.value,
-                      }));
-                      if (tokoFieldErrors.no_hp) {
-                        setTokoFieldErrors((prev) => ({ ...prev, no_hp: '' }));
-                      }
-                    }}
+                    onChange={(event) =>
+                      ubahInformasiToko({ no_hp: event.target.value })
+                    }
                     aria-invalid={Boolean(tokoFieldErrors.no_hp)}
                     className={`h-[40px] w-full rounded-control border bg-surface px-3 text-[14px] text-text-primary tabular-nums focus:outline-none focus:ring-2 ${
                       tokoFieldErrors.no_hp
@@ -441,15 +464,9 @@ export function PengaturanPage() {
                   rows={2}
                   maxLength={255}
                   value={tokoForm.alamat}
-                  onChange={(event) => {
-                    setTokoForm((prev) => ({
-                      ...prev,
-                      alamat: event.target.value,
-                    }));
-                    if (tokoFieldErrors.alamat) {
-                      setTokoFieldErrors((prev) => ({ ...prev, alamat: '' }));
-                    }
-                  }}
+                  onChange={(event) =>
+                    ubahInformasiToko({ alamat: event.target.value })
+                  }
                   aria-invalid={Boolean(tokoFieldErrors.alamat)}
                   className={`w-full rounded-control border bg-surface px-3 py-2 text-[14px] text-text-primary focus:outline-none focus:ring-2 ${
                     tokoFieldErrors.alamat
@@ -465,7 +482,6 @@ export function PengaturanPage() {
               </div>
             </section>
 
-            {/* Bagian 2: Pengaturan Nota */}
             <section className="bg-surface border border-border rounded-card shadow-card p-5 sm:p-6 flex flex-col gap-4">
               <div className="flex items-center gap-2.5 pb-3.5 border-b border-border-subtle">
                 <span className="h-8 w-8 rounded-control bg-accent-soft text-accent-text flex items-center justify-center shrink-0">
@@ -495,10 +511,7 @@ export function PengaturanPage() {
                   maxLength={255}
                   value={tokoForm.footer_nota}
                   onChange={(event) =>
-                    setTokoForm((prev) => ({
-                      ...prev,
-                      footer_nota: event.target.value,
-                    }))
+                    ubahInformasiToko({ footer_nota: event.target.value })
                   }
                   placeholder="Contoh: Terima kasih telah berbelanja di Toko Putra Sentosa."
                   className="w-full rounded-control border border-border bg-surface px-3 py-2 text-[14px] text-text-primary placeholder:text-text-placeholder focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary-ring"
@@ -527,7 +540,6 @@ export function PengaturanPage() {
             </section>
           </form>
 
-          {/* Bagian 3: Akun & Password (tanpa ubah username) */}
           <aside className="lg:col-span-4 bg-surface border border-border rounded-card shadow-card p-5 flex flex-col gap-4">
             <div className="flex items-center gap-2.5 pb-3.5 border-b border-border-subtle">
               <span className="h-8 w-8 rounded-control bg-success-soft text-success flex items-center justify-center shrink-0">
@@ -571,7 +583,6 @@ export function PengaturanPage() {
         </div>
       )}
 
-      {/* Modal Ganti Password (node-id=60-866) */}
       <Modal
         isOpen={isPasswordModalOpen}
         onClose={() => !isSavingPassword && setIsPasswordModalOpen(false)}
@@ -581,7 +592,7 @@ export function PengaturanPage() {
         testId="ganti-password-modal"
       >
         <form
-          onSubmit={handlePasswordSubmit}
+          onSubmit={(event) => klikSimpan(event, 'password')}
           noValidate
           className="flex flex-col gap-4"
         >
@@ -595,7 +606,6 @@ export function PengaturanPage() {
             </div>
           )}
 
-          {/* Password Lama */}
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor="pw-lama"
@@ -610,15 +620,13 @@ export function PengaturanPage() {
                 type={showOldPw ? 'text' : 'password'}
                 autoComplete="current-password"
                 value={passwordForm.password_lama}
-                onChange={(event) => {
-                  setPasswordForm((prev) => ({
-                    ...prev,
-                    password_lama: event.target.value,
-                  }));
-                  if (pwFieldErrors.password_lama) {
-                    setPwFieldErrors((prev) => ({ ...prev, password_lama: '' }));
-                  }
-                }}
+                onChange={(event) =>
+                  inputUbahPassword(
+                    event.target.value,
+                    passwordForm.password_baru,
+                    passwordForm.password_baru_confirmation,
+                  )
+                }
                 placeholder="Masukkan password saat ini"
                 aria-invalid={Boolean(pwFieldErrors.password_lama)}
                 className={`h-[40px] w-full rounded-control border bg-surface pl-3 pr-10 text-[14px] text-text-primary placeholder:text-text-placeholder focus:outline-none focus:ring-2 ${
@@ -643,7 +651,6 @@ export function PengaturanPage() {
             )}
           </div>
 
-          {/* Password Baru */}
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor="pw-baru"
@@ -658,15 +665,13 @@ export function PengaturanPage() {
                 type={showNewPw ? 'text' : 'password'}
                 autoComplete="new-password"
                 value={passwordForm.password_baru}
-                onChange={(event) => {
-                  setPasswordForm((prev) => ({
-                    ...prev,
-                    password_baru: event.target.value,
-                  }));
-                  if (pwFieldErrors.password_baru) {
-                    setPwFieldErrors((prev) => ({ ...prev, password_baru: '' }));
-                  }
-                }}
+                onChange={(event) =>
+                  inputUbahPassword(
+                    passwordForm.password_lama,
+                    event.target.value,
+                    passwordForm.password_baru_confirmation,
+                  )
+                }
                 placeholder="Minimal 8 karakter"
                 aria-invalid={Boolean(pwFieldErrors.password_baru)}
                 className={`h-[40px] w-full rounded-control border bg-surface pl-3 pr-10 text-[14px] text-text-primary placeholder:text-text-placeholder focus:outline-none focus:ring-2 ${
@@ -691,7 +696,6 @@ export function PengaturanPage() {
             )}
           </div>
 
-          {/* Konfirmasi Password Baru */}
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor="pw-konfirmasi"
@@ -707,18 +711,13 @@ export function PengaturanPage() {
                 type={showConfirmPw ? 'text' : 'password'}
                 autoComplete="new-password"
                 value={passwordForm.password_baru_confirmation}
-                onChange={(event) => {
-                  setPasswordForm((prev) => ({
-                    ...prev,
-                    password_baru_confirmation: event.target.value,
-                  }));
-                  if (pwFieldErrors.password_baru_confirmation) {
-                    setPwFieldErrors((prev) => ({
-                      ...prev,
-                      password_baru_confirmation: '',
-                    }));
-                  }
-                }}
+                onChange={(event) =>
+                  inputUbahPassword(
+                    passwordForm.password_lama,
+                    passwordForm.password_baru,
+                    event.target.value,
+                  )
+                }
                 placeholder="Ulangi password baru"
                 aria-invalid={Boolean(pwFieldErrors.password_baru_confirmation)}
                 className={`h-[40px] w-full rounded-control border bg-surface pl-3 pr-10 text-[14px] text-text-primary placeholder:text-text-placeholder focus:outline-none focus:ring-2 ${

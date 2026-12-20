@@ -15,7 +15,7 @@ interface LocationState {
   from?: { pathname: string };
 }
 
-export function LoginPage() {
+export function HalamanLogin() {
   const { isAuthenticated, isInitializing, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -32,7 +32,27 @@ export function LoginPage() {
     return <Navigate to={redirectTo} replace />;
   }
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const inputKredensial = (nextUsername: string, nextPassword: string): void => {
+    if (nextUsername !== username) {
+      setUsername(nextUsername);
+      if (fieldErrors.username) {
+        setFieldErrors((prev) => ({ ...prev, username: undefined }));
+      }
+    }
+    if (nextPassword !== password) {
+      setPassword(nextPassword);
+      if (fieldErrors.password) {
+        setFieldErrors((prev) => ({ ...prev, password: undefined }));
+      }
+    }
+    if (formError) setFormError(null);
+  };
+
+  const tampilPesanError = (pesanError: string): void => {
+    setFormError(pesanError);
+  };
+
+  const klikLogin = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     setFormError(null);
 
@@ -64,7 +84,7 @@ export function LoginPage() {
         const data = error.response?.data as ApiErrorResponse | undefined;
 
         if (status === 401) {
-          setFormError('Username atau password salah');
+          tampilPesanError('Username atau password salah');
         } else if (status === 422) {
           const nextApiErrors: LoginFieldErrors = {};
           if (data?.errors?.username?.length) {
@@ -76,24 +96,24 @@ export function LoginPage() {
           if (nextApiErrors.username || nextApiErrors.password) {
             setFieldErrors(nextApiErrors);
           } else {
-            setFormError(data?.message || 'Username atau password salah');
+            tampilPesanError(data?.message || 'Username atau password salah');
           }
         } else if (!error.response) {
-          setFormError(
+          tampilPesanError(
             'Tidak dapat terhubung ke server. Periksa koneksi atau pastikan server API aktif.',
           );
         } else {
-          setFormError(data?.message || 'Terjadi kesalahan saat memproses login.');
+          tampilPesanError(data?.message || 'Terjadi kesalahan saat memproses login.');
         }
       } else {
-        setFormError('Terjadi kesalahan saat memproses login.');
+        tampilPesanError('Terjadi kesalahan saat memproses login.');
       }
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  return (
+  const tampilFormLogin = () => (
     <div className="min-h-screen bg-canvas flex flex-col">
       {/* Top Accent Bar — Figma node 2:299 */}
       <div className="h-[5px] w-full bg-primary shrink-0" aria-hidden="true" />
@@ -121,7 +141,7 @@ export function LoginPage() {
             </div>
 
             <form
-              onSubmit={handleSubmit}
+              onSubmit={klikLogin}
               noValidate
               className="flex flex-col gap-4"
               data-testid="login-form"
@@ -158,13 +178,7 @@ export function LoginPage() {
                     type="text"
                     autoComplete="username"
                     value={username}
-                    onChange={(event) => {
-                      setUsername(event.target.value);
-                      if (fieldErrors.username) {
-                        setFieldErrors((prev) => ({ ...prev, username: undefined }));
-                      }
-                      if (formError) setFormError(null);
-                    }}
+                    onChange={(event) => inputKredensial(event.target.value, password)}
                     placeholder="Masukkan username"
                     aria-invalid={Boolean(fieldErrors.username)}
                     aria-describedby={
@@ -210,13 +224,7 @@ export function LoginPage() {
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="current-password"
                     value={password}
-                    onChange={(event) => {
-                      setPassword(event.target.value);
-                      if (fieldErrors.password) {
-                        setFieldErrors((prev) => ({ ...prev, password: undefined }));
-                      }
-                      if (formError) setFormError(null);
-                    }}
+                    onChange={(event) => inputKredensial(username, event.target.value)}
                     placeholder="Masukkan password"
                     aria-invalid={Boolean(fieldErrors.password)}
                     aria-describedby={
@@ -294,4 +302,6 @@ export function LoginPage() {
       </main>
     </div>
   );
+
+  return tampilFormLogin();
 }

@@ -10,9 +10,7 @@ interface ConfirmActionModalProps {
   confirmTone?: 'danger' | 'primary';
   isProcessing: boolean;
   errorMessage?: string | null;
-  conflictActionLabel?: string;
   onConfirm: () => void;
-  onConflictAction?: () => void;
 }
 
 export function ConfirmActionModal({
@@ -24,9 +22,7 @@ export function ConfirmActionModal({
   confirmTone = 'danger',
   isProcessing,
   errorMessage,
-  conflictActionLabel,
   onConfirm,
-  onConflictAction,
 }: ConfirmActionModalProps) {
   return (
     <Modal
@@ -61,31 +57,19 @@ export function ConfirmActionModal({
             Batal
           </button>
 
-          {conflictActionLabel && onConflictAction ? (
-            <button
-              type="button"
-              onClick={onConflictAction}
-              disabled={isProcessing}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-control bg-primary hover:bg-primary-hover text-white text-[13px] leading-[18px] font-semibold shadow-card disabled:opacity-60 transition-colors"
-            >
-              {isProcessing && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-              <span>{conflictActionLabel}</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onConfirm}
-              disabled={isProcessing}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-control text-white text-[13px] leading-[18px] font-semibold shadow-card disabled:opacity-60 transition-colors ${
-                confirmTone === 'danger'
-                  ? 'bg-danger hover:bg-danger/90'
-                  : 'bg-primary hover:bg-primary-hover'
-              }`}
-            >
-              {isProcessing && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-              <span>{confirmLabel}</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={isProcessing}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-control text-white text-[13px] leading-[18px] font-semibold shadow-card disabled:opacity-60 transition-colors ${
+              confirmTone === 'danger'
+                ? 'bg-danger hover:bg-danger/90'
+                : 'bg-primary hover:bg-primary-hover'
+            }`}
+          >
+            {isProcessing && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+            <span>{confirmLabel}</span>
+          </button>
         </div>
       </div>
     </Modal>

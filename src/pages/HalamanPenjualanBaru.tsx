@@ -19,7 +19,9 @@ import type { ApiSuccessResponse } from '../types/auth';
 import type { MetodePembayaran } from '../types/master';
 import type {
   CreatePenjualanResponseData,
+  PenjualanFormBarang,
   PenjualanFormData,
+  PenjualanFormPelanggan,
   PenjualanPayload,
   RekomendasiHargaData,
 } from '../types/transaksi';
@@ -33,10 +35,11 @@ interface PenjualanFormState {
   metode_pembayaran: MetodePembayaran;
 }
 
-export function PenjualanBaruPage() {
+export function HalamanPenjualanBaru() {
   const navigate = useNavigate();
 
-  const [formData, setFormData] = useState<PenjualanFormData | null>(null);
+  const [pelangganList, setPelangganList] = useState<PenjualanFormPelanggan[]>([]);
+  const [barangList, setBarangList] = useState<PenjualanFormBarang[]>([]);
   const [isLoadingOptions, setIsLoadingOptions] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -55,6 +58,29 @@ export function PenjualanBaruPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const tampilFormPenjualan = useCallback(
+    (
+      daftarPelanggan: PenjualanFormPelanggan[],
+      daftarBarang: PenjualanFormBarang[],
+    ): void => {
+      setPelangganList(daftarPelanggan);
+      setBarangList(daftarBarang);
+      setLoadError(null);
+    },
+    [],
+  );
+
+  const tampilHargaRekomendasi = useCallback(
+    (hargaRekomendasi: RekomendasiHargaData | null): void => {
+      setRekomendasi(hargaRekomendasi);
+    },
+    [],
+  );
+
+  const tampilKonfirmasi = (pesan: string): void => {
+    setFormError(pesan);
+  };
+
   useEffect(() => {
     let isActive = true;
 
@@ -62,8 +88,10 @@ export function PenjualanBaruPage() {
       .get<ApiSuccessResponse<PenjualanFormData>>('/penjualan/form-data')
       .then((res) => {
         if (!isActive) return;
-        setFormData(res.data.data);
-        setLoadError(null);
+        tampilFormPenjualan(
+          res.data.data?.pelanggan ?? [],
+          res.data.data?.barang ?? [],
+        );
       })
       .catch((error) => {
         if (!isActive) return;
@@ -82,7 +110,7 @@ export function PenjualanBaruPage() {
     return () => {
       isActive = false;
     };
-  }, [reloadNonce]);
+  }, [reloadNonce, tampilFormPenjualan]);
 
   const handleReloadOptions = useCallback(() => {
     setIsLoadingOptions(true);
@@ -90,16 +118,12 @@ export function PenjualanBaruPage() {
     setReloadNonce((n) => n + 1);
   }, []);
 
-  const pelangganList = useMemo(() => formData?.pelanggan ?? [], [formData]);
-  const barangList = useMemo(() => formData?.barang ?? [], [formData]);
-
   const selectedBarang = useMemo(
     () =>
       barangList.find((b) => String(b.id_barang) === formState.id_barang) ?? null,
     [barangList, formState.id_barang],
   );
 
-  // Ambil detail batch tertua & harga rekomendasi dari backend hanya saat barang memiliki stok.
   useEffect(() => {
     if (!selectedBarang || selectedBarang.total_stok <= 0) {
       return;
@@ -114,17 +138,17 @@ export function PenjualanBaruPage() {
       )
       .then((res) => {
         if (!isActive) return;
-        setRekomendasi(res.data.data);
+        tampilHargaRekomendasi(res.data.data);
       })
       .catch(() => {
         if (!isActive) return;
-        setRekomendasi(null);
+        tampilHargaRekomendasi(null);
       });
 
     return () => {
       isActive = false;
     };
-  }, [selectedBarang]);
+  }, [selectedBarang, tampilHargaRekomendasi]);
 
   const activeRekomendasi =
     selectedBarang &&
@@ -139,9 +163,19 @@ export function PenjualanBaruPage() {
     return qty > 0 && harga > 0 ? qty * harga : 0;
   }, [formState.jumlah, formState.harga_jual_per_dus]);
 
-  const clearFieldError = (key: string) => {
-    if (fieldErrors[key]) {
-      setFieldErrors((prev) => ({ ...prev, [key]: '' }));
+  const inputDataPenjualan = (
+    dataPenjualan: Partial<PenjualanFormState>,
+  ): void => {
+    setFormState((prev) => ({ ...prev, ...dataPenjualan }));
+    const keys = Object.keys(dataPenjualan);
+    if (keys.length > 0) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        for (const key of keys) {
+          if (next[key]) next[key] = '';
+        }
+        return next;
+      });
     }
     if (formError) setFormError(null);
   };
@@ -151,17 +185,14 @@ export function PenjualanBaruPage() {
     const defaultHarga =
       chosen?.harga_rekomendasi != null ? String(Math.round(chosen.harga_rekomendasi)) : '';
 
-    setFormState((prev) => ({
-      ...prev,
+    inputDataPenjualan({
       id_barang: nextBarangId,
       harga_jual_per_dus: defaultHarga,
-    }));
-    clearFieldError('id_barang');
-    clearFieldError('jumlah');
-    clearFieldError('harga_jual_per_dus');
+    });
+    setFieldErrors((prev) => ({ ...prev, jumlah: '' }));
   };
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const klikSimpan = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     setFormError(null);
 
@@ -231,7 +262,7 @@ export function PenjualanBaruPage() {
       if (extracted.status === 422 && Object.keys(extracted.fieldErrors).length > 0) {
         setFieldErrors(extracted.fieldErrors);
       } else {
-        setFormError(extracted.message);
+        tampilKonfirmasi(extracted.message);
       }
     } finally {
       setIsSubmitting(false);
@@ -240,7 +271,6 @@ export function PenjualanBaruPage() {
 
   return (
     <div className="max-w-6xl mx-auto flex flex-col gap-5">
-      {/* Top Action Row */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[13px] leading-[18px] text-text-secondary">
           Catat penjualan grosir lunas (minimal 1 dus) dengan alokasi pemotongan stok FIFO otomatis oleh server.
@@ -254,7 +284,6 @@ export function PenjualanBaruPage() {
         </Link>
       </div>
 
-      {/* Load Error */}
       {loadError && (
         <div
           role="alert"
@@ -275,7 +304,6 @@ export function PenjualanBaruPage() {
         </div>
       )}
 
-      {/* Missing Master Data Warning */}
       {!isLoadingOptions &&
         !loadError &&
         (pelangganList.length === 0 || barangList.length === 0) && (
@@ -297,7 +325,6 @@ export function PenjualanBaruPage() {
         )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Form Card */}
         <section className="lg:col-span-7 bg-surface border border-border rounded-card shadow-card p-5 sm:p-6">
           <h2 className="text-[16px] leading-[22px] font-bold text-text-primary pb-4 border-b border-border-subtle">
             Formulir Penjualan Grosir
@@ -311,7 +338,7 @@ export function PenjualanBaruPage() {
             </div>
           ) : (
             <form
-              onSubmit={handleSubmit}
+              onSubmit={klikSimpan}
               noValidate
               className="pt-5 flex flex-col gap-4"
               data-testid="penjualan-form"
@@ -339,10 +366,9 @@ export function PenjualanBaruPage() {
                     name="tanggal"
                     type="date"
                     value={formState.tanggal}
-                    onChange={(event) => {
-                      setFormState((prev) => ({ ...prev, tanggal: event.target.value }));
-                      clearFieldError('tanggal');
-                    }}
+                    onChange={(event) =>
+                      inputDataPenjualan({ tanggal: event.target.value })
+                    }
                     aria-invalid={Boolean(fieldErrors.tanggal)}
                     className={`h-[40px] w-full rounded-control border bg-surface px-3 text-[14px] text-text-primary tabular-nums focus:outline-none focus:ring-2 ${
                       fieldErrors.tanggal
@@ -368,13 +394,9 @@ export function PenjualanBaruPage() {
                     id="penjualan-pelanggan"
                     name="id_pelanggan"
                     value={formState.id_pelanggan}
-                    onChange={(event) => {
-                      setFormState((prev) => ({
-                        ...prev,
-                        id_pelanggan: event.target.value,
-                      }));
-                      clearFieldError('id_pelanggan');
-                    }}
+                    onChange={(event) =>
+                      inputDataPenjualan({ id_pelanggan: event.target.value })
+                    }
                     aria-invalid={Boolean(fieldErrors.id_pelanggan)}
                     className={`h-[40px] w-full rounded-control border bg-surface px-3 text-[14px] text-text-primary focus:outline-none focus:ring-2 ${
                       fieldErrors.id_pelanggan
@@ -458,15 +480,13 @@ export function PenjualanBaruPage() {
                   {selectedBarang.harga_rekomendasi != null && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setFormState((prev) => ({
-                          ...prev,
+                      onClick={() =>
+                        inputDataPenjualan({
                           harga_jual_per_dus: String(
                             Math.round(selectedBarang.harga_rekomendasi!),
                           ),
-                        }));
-                        clearFieldError('harga_jual_per_dus');
-                      }}
+                        })
+                      }
                       className="font-semibold text-primary hover:underline tabular-nums"
                     >
                       Pakai rekomendasi ({formatRupiah(selectedBarang.harga_rekomendasi)})
@@ -489,13 +509,16 @@ export function PenjualanBaruPage() {
                     name="jumlah"
                     type="number"
                     min={1}
-                    max={selectedBarang && selectedBarang.total_stok > 0 ? selectedBarang.total_stok : undefined}
+                    max={
+                      selectedBarang && selectedBarang.total_stok > 0
+                        ? selectedBarang.total_stok
+                        : undefined
+                    }
                     step={1}
                     value={formState.jumlah}
-                    onChange={(event) => {
-                      setFormState((prev) => ({ ...prev, jumlah: event.target.value }));
-                      clearFieldError('jumlah');
-                    }}
+                    onChange={(event) =>
+                      inputDataPenjualan({ jumlah: event.target.value })
+                    }
                     placeholder="Minimal 1 dus"
                     aria-invalid={Boolean(fieldErrors.jumlah)}
                     className={`h-[40px] w-full rounded-control border bg-surface px-3 text-[14px] text-text-primary tabular-nums focus:outline-none focus:ring-2 ${
@@ -526,13 +549,9 @@ export function PenjualanBaruPage() {
                     min={1}
                     step="any"
                     value={formState.harga_jual_per_dus}
-                    onChange={(event) => {
-                      setFormState((prev) => ({
-                        ...prev,
-                        harga_jual_per_dus: event.target.value,
-                      }));
-                      clearFieldError('harga_jual_per_dus');
-                    }}
+                    onChange={(event) =>
+                      inputDataPenjualan({ harga_jual_per_dus: event.target.value })
+                    }
                     placeholder="Otomatis terisi dari rekomendasi"
                     aria-invalid={Boolean(fieldErrors.harga_jual_per_dus)}
                     className={`h-[40px] w-full rounded-control border bg-surface px-3 text-[14px] text-text-primary tabular-nums focus:outline-none focus:ring-2 ${
@@ -562,10 +581,7 @@ export function PenjualanBaruPage() {
                         key={metode}
                         type="button"
                         onClick={() =>
-                          setFormState((prev) => ({
-                            ...prev,
-                            metode_pembayaran: metode,
-                          }))
+                          inputDataPenjualan({ metode_pembayaran: metode })
                         }
                         aria-pressed={selected}
                         className={`h-[40px] rounded-control border text-[13.5px] font-semibold transition-colors ${
@@ -616,7 +632,6 @@ export function PenjualanBaruPage() {
           )}
         </section>
 
-        {/* Right Summary Card (tanpa mengarang pemecahan batch FIFO di frontend) */}
         <aside className="lg:col-span-5 bg-surface border border-border rounded-card shadow-card p-5 flex flex-col gap-4 lg:sticky lg:top-20">
           <div className="pb-3 border-b border-border-subtle">
             <h2 className="text-[15.5px] leading-[22px] font-bold text-text-primary">

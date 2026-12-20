@@ -64,8 +64,8 @@ interface StockPerBarangRow {
 
 const LOW_STOCK_THRESHOLD = 10;
 
-export function DashboardPage() {
-  const [data, setData] = useState<DashboardData | null>(null);
+export function HalamanDashboard() {
+  const [dataDashboard, setDataDashboard] = useState<DashboardData | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [batchList, setBatchList] = useState<BatchStokItem[]>([]);
   const [barangList, setBarangList] = useState<Barang[]>([]);
@@ -73,6 +73,29 @@ export function DashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+
+  const tampilDataDashboard = useCallback(
+    (
+      nextDashboard: DashboardData,
+      nextMessage: string | null,
+      nextStokData: LaporanStokData | undefined,
+      nextBarangs: Barang[],
+    ): void => {
+      setDataDashboard(nextDashboard);
+      setStatusMessage(nextMessage);
+      setBatchList(nextStokData?.detail ?? []);
+      setNilaiStokTotal(Number(nextStokData?.ringkasan?.nilai_stok ?? 0));
+      setBarangList(nextBarangs);
+      setErrorMessage(null);
+    },
+    [],
+  );
+
+  const bukaDashboard = useCallback((): void => {
+    setIsLoading(true);
+    setErrorMessage(null);
+    setReloadNonce((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     let isActive = true;
@@ -86,12 +109,12 @@ export function DashboardPage() {
     ])
       .then(([dashboardRes, stokRes, barangRes]) => {
         if (!isActive) return;
-        setData(dashboardRes.data.data);
-        setStatusMessage(dashboardRes.data.message ?? null);
-        setBatchList(stokRes.data.data?.detail ?? []);
-        setNilaiStokTotal(Number(stokRes.data.data?.ringkasan?.nilai_stok ?? 0));
-        setBarangList(barangRes.data.data ?? []);
-        setErrorMessage(null);
+        tampilDataDashboard(
+          dashboardRes.data.data,
+          dashboardRes.data.message ?? null,
+          stokRes.data.data,
+          barangRes.data.data ?? [],
+        );
       })
       .catch((error) => {
         if (!isActive) return;
@@ -110,27 +133,20 @@ export function DashboardPage() {
     return () => {
       isActive = false;
     };
-  }, [reloadNonce]);
+  }, [reloadNonce, tampilDataDashboard]);
 
-  const handleRetry = useCallback(() => {
-    setIsLoading(true);
-    setErrorMessage(null);
-    setReloadNonce((n) => n + 1);
-  }, []);
-
-  const ringkasan = data?.ringkasan ?? {
+  const ringkasan = dataDashboard?.ringkasan ?? {
     omzet_hari_ini: 0,
     laba_hari_ini: 0,
     jumlah_penjualan_hari_ini: 0,
     total_stok_saat_ini: 0,
   };
   const transaksiTerbaru = useMemo(
-    () => data?.transaksi_terbaru ?? [],
-    [data],
+    () => dataDashboard?.transaksi_terbaru ?? [],
+    [dataDashboard],
   );
   const hasTodaySales = ringkasan.jumlah_penjualan_hari_ini > 0;
 
-  // Ringkasan stok per barang (aktif) untuk visualisasi bar stok & deteksi stok menipis.
   const stockPerBarang = useMemo<StockPerBarangRow[]>(() => {
     const map = new Map<number, StockPerBarangRow>();
 
@@ -175,7 +191,6 @@ export function DashboardPage() {
     return max;
   }, [stockPerBarang]);
 
-  // Grafik SVG Omzet & Laba dari transaksi terbaru (urutan kronologis kiri ke kanan).
   const chartItems = useMemo(() => {
     return [...transaksiTerbaru].reverse().map((trx) => ({
       id: trx.id_penjualan,
@@ -197,7 +212,7 @@ export function DashboardPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[13px] leading-[18px] text-text-secondary">
           Ringkasan operasional Toko Putra Sentosa
-          {data?.tanggal ? ` · ${formatTanggal(data.tanggal)}` : ''}
+          {dataDashboard?.tanggal ? ` · ${formatTanggal(dataDashboard.tanggal)}` : ''}
         </p>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -230,7 +245,7 @@ export function DashboardPage() {
           </div>
           <button
             type="button"
-            onClick={handleRetry}
+            onClick={bukaDashboard}
             className="inline-flex items-center gap-1.5 rounded-control border border-danger-border bg-surface px-3 py-1 text-[12.5px] font-semibold text-danger hover:bg-danger-soft transition-colors"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -244,7 +259,6 @@ export function DashboardPage() {
         aria-label="Ringkasan usaha hari ini"
         className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
       >
-        {/* Omzet Hari Ini */}
         <article className="bg-surface border border-border rounded-card shadow-card p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[12.5px] leading-[16px] font-semibold text-text-secondary">
@@ -266,7 +280,6 @@ export function DashboardPage() {
           </p>
         </article>
 
-        {/* Laba Hari Ini */}
         <article className="bg-surface border border-border rounded-card shadow-card p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[12.5px] leading-[16px] font-semibold text-text-secondary">
@@ -288,7 +301,6 @@ export function DashboardPage() {
           </p>
         </article>
 
-        {/* Penjualan Hari Ini */}
         <article className="bg-surface border border-border rounded-card shadow-card p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[12.5px] leading-[16px] font-semibold text-text-secondary">
@@ -311,7 +323,6 @@ export function DashboardPage() {
           </p>
         </article>
 
-        {/* Total Stok Saat Ini */}
         <article className="bg-surface border border-border rounded-card shadow-card p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[12.5px] leading-[16px] font-semibold text-text-secondary">
@@ -343,7 +354,6 @@ export function DashboardPage() {
         </article>
       </section>
 
-      {/* Info Notice when no sales today */}
       {!isLoading && !errorMessage && !hasTodaySales && statusMessage && (
         <div className="rounded-control border border-border-subtle bg-surface px-4 py-2.5 text-[13px] leading-[18px] text-text-secondary">
           {statusMessage} Total stok yang tersedia tetap ditampilkan berdasarkan sisa seluruh batch.
@@ -352,7 +362,6 @@ export function DashboardPage() {
 
       {/* Visualisasi Data Asli: Grafik Omzet & Laba + Ringkasan Stok Barang */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* SVG Bar Chart: Omzet vs Laba Transaksi Terbaru */}
         <section
           aria-labelledby="chart-omzet-laba-heading"
           className="lg:col-span-7 bg-surface border border-border rounded-card shadow-card p-5 flex flex-col gap-4"
@@ -397,7 +406,6 @@ export function DashboardPage() {
                 role="img"
                 aria-label="Grafik batang perbandingan omzet dan laba transaksi terbaru"
               >
-                {/* Gridlines */}
                 {[0, 0.25, 0.5, 0.75, 1].map((step) => {
                   const y = 152 - step * 124;
                   return (
@@ -460,7 +468,6 @@ export function DashboardPage() {
           )}
         </section>
 
-        {/* Stock Overview & Low-Stock Monitor */}
         <section
           aria-labelledby="stock-overview-heading"
           className="lg:col-span-5 bg-surface border border-border rounded-card shadow-card p-5 flex flex-col gap-4"

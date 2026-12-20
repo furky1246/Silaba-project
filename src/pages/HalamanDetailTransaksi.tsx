@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
@@ -19,14 +19,16 @@ import {
   extractFifoAllocations,
   type PenjualanDetailItem,
 } from '../types/transaksi';
+import { HalamanDaftarTransaksi } from './HalamanDaftarTransaksi';
 
 interface DetailTransaksiLocationState {
   justCreated?: boolean;
   message?: string;
 }
 
-export function DetailTransaksiPage() {
+export function HalamanDetailTransaksi() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const location = useLocation();
   const penjualanId = Number(id);
   const navState = location.state as DetailTransaksiLocationState | null;
@@ -36,6 +38,26 @@ export function DetailTransaksiPage() {
   const [notFound, setNotFound] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+
+  const tampilDataTransaksi = useCallback(
+    (dataTransaksi: PenjualanDetailItem): void => {
+      setTransaksi(dataTransaksi);
+      setNotFound(false);
+      setPageError(null);
+    },
+    [],
+  );
+
+  const tampilkanDetailTransaksi = useCallback(
+    (detailTransaksi: PenjualanDetailItem): void => {
+      tampilDataTransaksi(detailTransaksi);
+    },
+    [tampilDataTransaksi],
+  );
+
+  const klikCetakNota = (idPenjualan: number): void => {
+    navigate(`/penjualan/${idPenjualan}/nota`);
+  };
 
   useEffect(() => {
     if (!Number.isInteger(penjualanId) || penjualanId < 1) {
@@ -48,9 +70,7 @@ export function DetailTransaksiPage() {
       .get<ApiSuccessResponse<PenjualanDetailItem>>(`/penjualan/${penjualanId}`)
       .then((res) => {
         if (!isActive) return;
-        setTransaksi(res.data.data);
-        setNotFound(false);
-        setPageError(null);
+        tampilkanDetailTransaksi(res.data.data);
       })
       .catch((error) => {
         if (!isActive) return;
@@ -73,7 +93,7 @@ export function DetailTransaksiPage() {
     return () => {
       isActive = false;
     };
-  }, [penjualanId, reloadNonce]);
+  }, [penjualanId, reloadNonce, tampilkanDetailTransaksi]);
 
   const invalidId = !Number.isInteger(penjualanId) || penjualanId < 1;
 
@@ -85,20 +105,10 @@ export function DetailTransaksiPage() {
 
   if (invalidId || (!isLoading && notFound)) {
     return (
-      <div className="max-w-4xl mx-auto flex flex-col gap-4">
-        <Link
-          to="/penjualan"
-          className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-primary hover:underline w-fit"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          <span>Kembali ke Riwayat Penjualan</span>
-        </Link>
-        <div className="bg-surface border border-border rounded-card shadow-card p-8 text-center">
-          <p className="text-[16px] font-bold text-text-primary">
-            Data transaksi penjualan tidak ditemukan
-          </p>
-        </div>
-      </div>
+      <HalamanDaftarTransaksi
+        pesanError="Data transaksi penjualan tidak ditemukan"
+        deskripsi="Nomor transaksi yang diminta tidak tersedia di daftar penjualan."
+      />
     );
   }
 
@@ -106,7 +116,6 @@ export function DetailTransaksiPage() {
 
   return (
     <div className="max-w-5xl mx-auto flex flex-col gap-5">
-      {/* Top Action Row */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           to="/penjualan"
@@ -117,17 +126,17 @@ export function DetailTransaksiPage() {
         </Link>
 
         {transaksi && (
-          <Link
-            to={`/penjualan/${transaksi.id_penjualan}/nota`}
+          <button
+            type="button"
+            onClick={() => klikCetakNota(transaksi.id_penjualan)}
             className="inline-flex items-center gap-1.5 rounded-control bg-primary hover:bg-primary-hover active:bg-primary-active px-3.5 py-2 text-[13px] leading-[18px] font-semibold text-white transition-colors shadow-card"
           >
             <Printer className="h-4 w-4" aria-hidden="true" />
             <span>Pratinjau Nota</span>
-          </Link>
+          </button>
         )}
       </div>
 
-      {/* Created Success Banner */}
       {navState?.justCreated && (
         <div
           role="status"
@@ -141,7 +150,6 @@ export function DetailTransaksiPage() {
         </div>
       )}
 
-      {/* Error Banner */}
       {pageError && (
         <div
           role="alert"
@@ -169,7 +177,6 @@ export function DetailTransaksiPage() {
         </div>
       ) : transaksi ? (
         <>
-          {/* Header & Snapshot Card */}
           <section className="bg-surface border border-border rounded-card shadow-card p-5 sm:p-6 flex flex-col gap-5">
             <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-border-subtle">
               <div>
@@ -261,7 +268,6 @@ export function DetailTransaksiPage() {
             </dl>
           </section>
 
-          {/* Alokasi Pemotongan Batch FIFO */}
           <section
             aria-labelledby="fifo-allocation-heading"
             className="bg-surface border border-border rounded-card shadow-card overflow-hidden"

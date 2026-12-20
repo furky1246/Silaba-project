@@ -11,19 +11,35 @@ import {
 import type { ApiSuccessResponse } from '../types/auth';
 import type { Barang, BatchStokItem, LaporanStokData } from '../types/master';
 
-export function StokBatchPage() {
+export function HalamanStokDanBatch() {
   const [stokData, setStokData] = useState<LaporanStokData | null>(null);
   const [barangList, setBarangList] = useState<Barang[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [pageError, setPageError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
-  // Filters
   const [selectedBarangId, setSelectedBarangId] = useState<string>('Semua');
   const [batchStatusFilter, setBatchStatusFilter] = useState<
     'Semua' | 'Tersedia' | 'Habis'
   >('Semua');
   const [searchQuery, setSearchQuery] = useState('');
+
+  const tampilStokDanBatch = useCallback(
+    (stokDanBatch: LaporanStokData | null, daftarBarang: Barang[]): void => {
+      setStokData(stokDanBatch);
+      setBarangList(daftarBarang);
+      setPageError(null);
+    },
+    [],
+  );
+
+  const tampilPesan = useCallback((pesan: string): void => {
+    setPageError(pesan);
+  }, []);
+
+  const pilihFilterBarang = (idBarang: number | 'Semua'): void => {
+    setSelectedBarangId(idBarang === 'Semua' ? 'Semua' : String(idBarang));
+  };
 
   useEffect(() => {
     let isActive = true;
@@ -36,14 +52,15 @@ export function StokBatchPage() {
     ])
       .then(([stokRes, barangRes]) => {
         if (!isActive) return;
-        setStokData(stokRes.data.data ?? null);
-        setBarangList(barangRes.data.data ?? []);
-        setPageError(null);
+        tampilStokDanBatch(
+          stokRes.data.data ?? null,
+          barangRes.data.data ?? [],
+        );
       })
       .catch((error) => {
         if (!isActive) return;
         const extracted = extractApiError(error, 'Gagal memuat data stok dan batch.');
-        setPageError(extracted.message);
+        tampilPesan(extracted.message);
       })
       .finally(() => {
         if (isActive) {
@@ -54,7 +71,7 @@ export function StokBatchPage() {
     return () => {
       isActive = false;
     };
-  }, [reloadNonce]);
+  }, [reloadNonce, tampilStokDanBatch, tampilPesan]);
 
   const refreshData = useCallback(() => {
     setIsLoading(true);
@@ -62,7 +79,6 @@ export function StokBatchPage() {
     setReloadNonce((n) => n + 1);
   }, []);
 
-  // Urutan FIFO resmi: tanggal ASC, id_batch ASC.
   const orderedBatches = useMemo<BatchStokItem[]>(() => {
     const raw = stokData?.detail ?? [];
     return [...raw].sort((a, b) => {
@@ -72,7 +88,6 @@ export function StokBatchPage() {
     });
   }, [stokData]);
 
-  // Identifikasi urutan FIFO aktif per barang (batch tertua yang sisa > 0).
   const fifoRankByBatchId = useMemo(() => {
     const rankMap = new Map<number, number>();
     const counterByBarang = new Map<number, number>();
@@ -89,7 +104,6 @@ export function StokBatchPage() {
     return rankMap;
   }, [orderedBatches]);
 
-  // Ringkasan per barang (SUM sisa & SUM sisa * hpp_per_dus).
   const perBarangSummary = useMemo(() => {
     const map = new Map<
       number,
@@ -161,16 +175,54 @@ export function StokBatchPage() {
     });
   }, [orderedBatches, selectedBarangId, batchStatusFilter, searchQuery]);
 
-  const totalStokDus = stokData?.ringkasan.total_stok_dus ?? 0;
-  const totalNilaiStok = stokData?.ringkasan.nilai_stok ?? 0;
-  const activeBatchCount = useMemo(
-    () => orderedBatches.filter((batch) => Number(batch.sisa ?? 0) > 0).length,
-    [orderedBatches],
-  );
+  const isFiltered =
+    selectedBarangId !== 'Semua' ||
+    batchStatusFilter !== 'Semua' ||
+    Boolean(searchQuery.trim());
+
+  const selectedBarangLabel = useMemo(() => {
+    if (selectedBarangId === 'Semua') return null;
+    return (
+      barangList.find((b) => String(b.id_barang) === selectedBarangId)
+        ?.nama_barang ?? null
+    );
+  }, [barangList, selectedBarangId]);
+
+  const displayedMetrics = useMemo(() => {
+    if (!isFiltered && stokData) {
+      return {
+        totalStokDus: Number(stokData.ringkasan.total_stok_dus ?? 0),
+        totalNilaiStok: Number(stokData.ringkasan.nilai_stok ?? 0),
+        activeBatchCount: orderedBatches.filter((b) => Number(b.sisa ?? 0) > 0)
+          .length,
+        totalBatchCount: orderedBatches.length,
+      };
+    }
+
+    let totalStokDus = 0;
+    let totalNilaiStok = 0;
+    let activeBatchCount = 0;
+
+    for (const batch of filteredBatches) {
+      const sisa = Number(batch.sisa ?? 0);
+      const hpp = Number(batch.hpp_per_dus ?? 0);
+      totalStokDus += sisa;
+      if (sisa > 0) {
+        activeBatchCount += 1;
+        totalNilaiStok += sisa * hpp;
+      }
+    }
+
+    return {
+      totalStokDus,
+      totalNilaiStok,
+      activeBatchCount,
+      totalBatchCount: filteredBatches.length,
+    };
+  }, [isFiltered, stokData, orderedBatches, filteredBatches]);
 
   return (
     <div className="max-w-6xl mx-auto flex flex-col gap-5">
-      {/* Header Context & Action */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[13px] leading-[18px] text-text-secondary">
           Pemantauan stok per barang dan rincian batch FIFO dengan HPP terpisah per batch.
@@ -185,7 +237,6 @@ export function StokBatchPage() {
         </Link>
       </div>
 
-      {/* Error Banner */}
       {pageError && (
         <div
           role="alert"
@@ -206,26 +257,31 @@ export function StokBatchPage() {
         </div>
       )}
 
-      {/* KPI Strip */}
       <section
         aria-label="Ringkasan stok dan batch"
         className="grid grid-cols-2 lg:grid-cols-4 gap-3.5"
       >
         <div className="bg-surface border border-border rounded-card shadow-card px-4 py-3.5">
           <p className="text-[12px] leading-[16px] font-semibold text-text-secondary">
-            Total Stok Saat Ini
+            {selectedBarangLabel ? `Total Stok (${selectedBarangLabel})` : 'Total Stok Saat Ini'}
           </p>
-          <p className="mt-1 text-[20px] leading-[26px] font-bold text-text-primary tabular-nums">
-            {isLoading ? '-' : `${formatNumber(totalStokDus)} dus`}
+          <p
+            data-testid="stok-kpi-total-dus"
+            className="mt-1 text-[20px] leading-[26px] font-bold text-text-primary tabular-nums"
+          >
+            {isLoading ? '-' : `${formatNumber(displayedMetrics.totalStokDus)} dus`}
           </p>
         </div>
 
         <div className="bg-surface border border-border rounded-card shadow-card px-4 py-3.5">
           <p className="text-[12px] leading-[16px] font-semibold text-text-secondary">
-            Total Nilai Persediaan
+            {selectedBarangLabel ? `Nilai Persediaan (${selectedBarangLabel})` : 'Total Nilai Persediaan'}
           </p>
-          <p className="mt-1 text-[20px] leading-[26px] font-bold text-primary tabular-nums">
-            {isLoading ? '-' : formatRupiah(totalNilaiStok)}
+          <p
+            data-testid="stok-kpi-nilai"
+            className="mt-1 text-[20px] leading-[26px] font-bold text-primary tabular-nums"
+          >
+            {isLoading ? '-' : formatRupiah(displayedMetrics.totalNilaiStok)}
           </p>
         </div>
 
@@ -234,7 +290,7 @@ export function StokBatchPage() {
             Batch Aktif (Sisa &gt; 0)
           </p>
           <p className="mt-1 text-[20px] leading-[26px] font-bold text-success tabular-nums">
-            {isLoading ? '-' : `${formatNumber(activeBatchCount)} batch`}
+            {isLoading ? '-' : `${formatNumber(displayedMetrics.activeBatchCount)} batch`}
           </p>
         </div>
 
@@ -243,12 +299,11 @@ export function StokBatchPage() {
             Total Riwayat Batch
           </p>
           <p className="mt-1 text-[20px] leading-[26px] font-bold text-text-primary tabular-nums">
-            {isLoading ? '-' : `${formatNumber(orderedBatches.length)} batch`}
+            {isLoading ? '-' : `${formatNumber(displayedMetrics.totalBatchCount)} batch`}
           </p>
         </div>
       </section>
 
-      {/* Per-Barang Stock Summary Cards (when batches exist) */}
       {!isLoading && perBarangSummary.length > 0 && (
         <section aria-label="Ringkasan stok per barang" className="flex flex-col gap-2.5">
           <h2 className="text-[12px] leading-[16px] font-semibold uppercase tracking-[0.05em] text-text-secondary">
@@ -262,7 +317,7 @@ export function StokBatchPage() {
                   key={item.id_barang}
                   type="button"
                   onClick={() =>
-                    setSelectedBarangId(isSelected ? 'Semua' : String(item.id_barang))
+                    pilihFilterBarang(isSelected ? 'Semua' : item.id_barang)
                   }
                   className={`text-left rounded-card border p-3.5 transition-colors shadow-card ${
                     isSelected
@@ -293,7 +348,6 @@ export function StokBatchPage() {
         </section>
       )}
 
-      {/* Batch FIFO Table */}
       <section className="bg-surface border border-border rounded-card shadow-card overflow-hidden">
         <div className="p-4 border-b border-border-subtle flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[220px]">
@@ -313,7 +367,13 @@ export function StokBatchPage() {
 
           <select
             value={selectedBarangId}
-            onChange={(event) => setSelectedBarangId(event.target.value)}
+            onChange={(event) =>
+              pilihFilterBarang(
+                event.target.value === 'Semua'
+                  ? 'Semua'
+                  : Number(event.target.value),
+              )
+            }
             aria-label="Filter berdasarkan barang"
             className="h-[38px] rounded-control border border-border bg-surface px-3 text-[13px] text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary-ring"
           >
