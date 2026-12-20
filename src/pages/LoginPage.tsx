@@ -94,28 +94,28 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-canvas flex flex-col justify-between">
+    <div className="min-h-screen bg-canvas flex flex-col">
       {/* Top Accent Bar — Figma node 2:299 */}
-      <div className="h-[6px] w-full bg-primary shrink-0" aria-hidden="true" />
+      <div className="h-[5px] w-full bg-primary shrink-0" aria-hidden="true" />
 
-      {/* Main Centered Container — Figma node 2:300 */}
-      <main className="flex-1 flex items-center justify-center px-4 py-10 sm:px-8 sm:py-16">
-        <div className="w-full max-w-[448px] flex flex-col gap-8">
+      {/* Main Centered Container — ringkas agar utuh dalam 1 layar 1366x768 tanpa scroll */}
+      <main className="flex-1 flex items-center justify-center px-4 py-4 sm:py-5">
+        <div className="w-full max-w-[400px] flex flex-col gap-5">
           <BrandMark variant="login" />
 
           {/* Login Card — Figma node 2:322 */}
           <section
             aria-labelledby="login-heading"
-            className="bg-surface border border-border rounded-card shadow-card p-6 sm:p-8 flex flex-col gap-6"
+            className="bg-surface border border-border rounded-card shadow-card p-6 flex flex-col gap-4"
           >
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-0.5">
               <h1
                 id="login-heading"
-                className="text-[24px] leading-[32px] font-bold tracking-[-0.025em] text-text-primary"
+                className="text-[22px] leading-[28px] font-bold tracking-[-0.025em] text-text-primary"
               >
                 Login
               </h1>
-              <p className="text-[14px] leading-[20px] text-text-secondary">
+              <p className="text-[13px] leading-[19px] text-text-secondary">
                 Masuk untuk mengelola operasional Toko Putra Sentosa
               </p>
             </div>
@@ -123,14 +123,14 @@ export function LoginPage() {
             <form
               onSubmit={handleSubmit}
               noValidate
-              className="flex flex-col gap-5"
+              className="flex flex-col gap-4"
               data-testid="login-form"
             >
               {formError && (
                 <div
                   role="alert"
                   data-testid="login-form-error"
-                  className="flex items-start gap-2.5 rounded-control border border-danger-border bg-danger-soft px-3.5 py-2.5 text-[13px] leading-[18px] text-danger"
+                  className="flex items-start gap-2 rounded-control border border-danger-border bg-danger-soft px-3 py-2 text-[13px] leading-[18px] text-danger"
                 >
                   <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>{formError}</span>
@@ -138,10 +138,10 @@ export function LoginPage() {
               )}
 
               {/* Username Field — Figma node 2:329 */}
-              <div className="flex flex-col gap-[6px]">
+              <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="login-username"
-                  className="text-[14px] leading-[20px] font-semibold text-text-primary"
+                  className="text-[13.5px] leading-[18px] font-semibold text-text-primary"
                 >
                   Username{' '}
                   <span className="text-danger font-normal" aria-hidden="true">
@@ -149,8 +149,8 @@ export function LoginPage() {
                   </span>
                 </label>
                 <div className="relative">
-                  <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-[14px] text-text-placeholder">
-                    <User className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-text-placeholder">
+                    <User className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
                   </span>
                   <input
                     id="login-username"
@@ -170,7 +170,7 @@ export function LoginPage() {
                     aria-describedby={
                       fieldErrors.username ? 'login-username-error' : undefined
                     }
-                    className={`h-[42px] w-full rounded-control border bg-surface pl-10 pr-4 text-[14px] leading-[20px] text-text-primary placeholder:text-text-placeholder transition-colors focus:outline-none focus:ring-2 ${
+                    className={`h-[40px] w-full rounded-control border bg-surface pl-9 pr-3.5 text-[14px] leading-[20px] text-text-primary placeholder:text-text-placeholder transition-colors focus:outline-none focus:ring-2 ${
                       fieldErrors.username
                         ? 'border-danger focus:border-danger focus:ring-danger/15'
                         : 'border-border focus:border-primary focus:ring-primary-ring'
@@ -190,10 +190,10 @@ export function LoginPage() {
               </div>
 
               {/* Password Field — Figma node 2:340 */}
-              <div className="flex flex-col gap-[6px] pb-2">
+              <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="login-password"
-                  className="text-[14px] leading-[20px] font-semibold text-text-primary"
+                  className="text-[13.5px] leading-[18px] font-semibold text-text-primary"
                 >
                   Password{' '}
                   <span className="text-danger font-normal" aria-hidden="true">
@@ -201,8 +201,8 @@ export function LoginPage() {
                   </span>
                 </label>
                 <div className="relative">
-                  <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-[14px] text-text-placeholder">
-                    <Lock className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-text-placeholder">
+                    <Lock className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
                   </span>
                   <input
                     id="login-password"
@@ -222,7 +222,7 @@ export function LoginPage() {
                     aria-describedby={
                       fieldErrors.password ? 'login-password-error' : undefined
                     }
-                    className={`h-[42px] w-full rounded-control border bg-surface pl-10 pr-10 text-[14px] leading-[20px] text-text-primary placeholder:text-text-placeholder transition-colors focus:outline-none focus:ring-2 ${
+                    className={`h-[40px] w-full rounded-control border bg-surface pl-9 pr-10 text-[14px] leading-[20px] text-text-primary placeholder:text-text-placeholder transition-colors focus:outline-none focus:ring-2 ${
                       fieldErrors.password
                         ? 'border-danger focus:border-danger focus:ring-danger/15'
                         : 'border-border focus:border-primary focus:ring-primary-ring'
@@ -236,9 +236,9 @@ export function LoginPage() {
                     className="absolute inset-y-0 right-0 flex items-center pr-3 pl-2 text-text-placeholder hover:text-text-secondary transition-colors focus:outline-none focus-visible:text-primary"
                   >
                     {showPassword ? (
-                      <EyeOff className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                      <EyeOff className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
                     ) : (
-                      <Eye className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                      <Eye className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
                     )}
                   </button>
                 </div>
@@ -258,7 +258,7 @@ export function LoginPage() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full py-[10px] px-4 rounded-control bg-primary hover:bg-primary-hover active:bg-primary-active disabled:opacity-65 disabled:cursor-not-allowed text-white text-[14px] leading-[20px] font-semibold shadow-card transition-colors flex items-center justify-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                className="mt-1 w-full h-[40px] px-4 rounded-control bg-primary hover:bg-primary-hover active:bg-primary-active disabled:opacity-65 disabled:cursor-not-allowed text-white text-[14px] leading-[20px] font-semibold shadow-card transition-colors flex items-center justify-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
               >
                 {isSubmitting ? (
                   <>
@@ -272,14 +272,14 @@ export function LoginPage() {
             </form>
 
             {/* Info Box Non-Intrusif — Figma node 2:358 */}
-            <div className="pt-5 border-t border-border-subtle flex flex-wrap items-center justify-between gap-2 text-[12px] leading-[16px] text-text-secondary">
+            <div className="pt-3.5 border-t border-border-subtle flex flex-wrap items-center justify-between gap-2 text-[12px] leading-[16px] text-text-secondary">
               <div className="flex items-center gap-[6px]">
                 <span
                   className="h-2 w-2 rounded-full bg-success shrink-0"
                   aria-hidden="true"
                 />
                 <span>
-                  Aktor: <strong className="font-bold text-text-secondary">Pemilik Usaha</strong>
+                  Aktor: <strong className="font-bold text-text-primary">Pemilik Usaha</strong>
                 </span>
               </div>
               <span>Sesi aktif terproteksi</span>

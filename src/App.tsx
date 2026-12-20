@@ -3,6 +3,12 @@ import { AuthProvider } from './contexts/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { MainLayout } from './components/layout/MainLayout';
 import { LoginPage } from './pages/LoginPage';
+import { DashboardPage } from './pages/DashboardPage';
+import { BarangPage } from './pages/BarangPage';
+import { StokBatchPage } from './pages/StokBatchPage';
+import { SupplierPage } from './pages/SupplierPage';
+import { PelangganPage } from './pages/PelangganPage';
+import { PelangganDetailPage } from './pages/PelangganDetailPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 
 export function App() {
@@ -15,16 +21,16 @@ export function App() {
           <Route element={<ProtectedRoute />}>
             <Route element={<MainLayout />}>
               {/* Dashboard */}
-              <Route path="/" element={<PlaceholderPage />} />
+              <Route path="/" element={<DashboardPage />} />
 
               {/* Barang */}
-              <Route path="/barang" element={<PlaceholderPage />} />
-              <Route path="/barang/stok" element={<PlaceholderPage />} />
+              <Route path="/barang" element={<BarangPage />} />
+              <Route path="/barang/stok" element={<StokBatchPage />} />
 
               {/* Pembelian */}
               <Route path="/pembelian/baru" element={<PlaceholderPage />} />
               <Route path="/pembelian" element={<PlaceholderPage />} />
-              <Route path="/pembelian/supplier" element={<PlaceholderPage />} />
+              <Route path="/pembelian/supplier" element={<SupplierPage />} />
               <Route path="/pembelian/:id" element={<PlaceholderPage />} />
 
               {/* Penjualan */}
@@ -34,8 +40,8 @@ export function App() {
               <Route path="/penjualan/:id/nota" element={<PlaceholderPage />} />
 
               {/* Pelanggan */}
-              <Route path="/pelanggan" element={<PlaceholderPage />} />
-              <Route path="/pelanggan/:id" element={<PlaceholderPage />} />
+              <Route path="/pelanggan" element={<PelangganPage />} />
+              <Route path="/pelanggan/:id" element={<PelangganDetailPage />} />
 
               {/* Keuangan, Laporan, Pengaturan */}
               <Route path="/keuangan" element={<PlaceholderPage />} />

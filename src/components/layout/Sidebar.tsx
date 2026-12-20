@@ -45,8 +45,8 @@ export function Sidebar({
   };
 
   const renderNavigation = () => (
-    <nav aria-label="Navigasi utama" className="flex-1 overflow-y-auto px-3 py-4">
-      <ul className="flex flex-col gap-1">
+    <nav aria-label="Navigasi utama" className="flex-1 overflow-y-auto px-3 py-3">
+      <ul className="flex flex-col gap-0.5">
         {NAVIGATION_SECTIONS.map((section) => {
           const Icon = section.icon;
           const active = isSectionActive(section);
@@ -58,15 +58,15 @@ export function Sidebar({
                   to={section.to}
                   onClick={onClose}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex items-center gap-3 rounded-control px-3 py-2 text-[14px] leading-[20px] transition-colors ${
+                  className={`flex items-center gap-2.5 rounded-control px-3 py-[7px] text-[13.5px] leading-[20px] transition-colors ${
                     active
-                      ? 'bg-primary-soft text-primary font-semibold'
+                      ? 'bg-primary text-white font-semibold shadow-card'
                       : 'text-text-secondary font-medium hover:bg-canvas hover:text-text-primary'
                   }`}
                 >
                   <Icon
-                    className={`h-[18px] w-[18px] shrink-0 ${
-                      active ? 'text-primary' : 'text-text-secondary'
+                    className={`h-[17px] w-[17px] shrink-0 ${
+                      active ? 'text-white' : 'text-text-secondary'
                     }`}
                     strokeWidth={1.85}
                     aria-hidden="true"
@@ -85,15 +85,15 @@ export function Sidebar({
                 type="button"
                 onClick={() => toggleGroup(section.id)}
                 aria-expanded={isExpanded}
-                className={`w-full flex items-center justify-between gap-2 rounded-control px-3 py-2 text-[14px] leading-[20px] transition-colors ${
+                className={`w-full flex items-center justify-between gap-2 rounded-control px-3 py-[6px] text-[13.5px] leading-[20px] transition-colors ${
                   active
                     ? 'text-primary font-semibold'
                     : 'text-text-primary font-semibold hover:bg-canvas'
                 }`}
               >
-                <span className="flex items-center gap-3 min-w-0">
+                <span className="flex items-center gap-2.5 min-w-0">
                   <Icon
-                    className={`h-[18px] w-[18px] shrink-0 ${
+                    className={`h-[17px] w-[17px] shrink-0 ${
                       active ? 'text-primary' : 'text-text-secondary'
                     }`}
                     strokeWidth={1.85}
@@ -110,7 +110,7 @@ export function Sidebar({
               </button>
 
               {isExpanded && section.children && (
-                <ul className="mt-1 ml-4 pl-3 border-l border-border-subtle flex flex-col gap-0.5">
+                <ul className="mt-0.5 ml-3.5 pl-3 border-l border-border-subtle flex flex-col gap-0.5">
                   {section.children.map((child) => {
                     const childActive = isNavLeafActive(location.pathname, child);
                     return (
@@ -119,9 +119,9 @@ export function Sidebar({
                           to={child.to}
                           onClick={onClose}
                           aria-current={childActive ? 'page' : undefined}
-                          className={`block rounded-control px-3 py-1.5 text-[13.5px] leading-[20px] transition-colors ${
+                          className={`block rounded-control px-3 py-[6px] text-[13px] leading-[18px] transition-colors ${
                             childActive
-                              ? 'bg-primary-soft text-primary font-semibold'
+                              ? 'bg-primary text-white font-semibold shadow-card'
                               : 'text-text-secondary font-normal hover:bg-canvas hover:text-text-primary'
                           }`}
                         >
@@ -142,7 +142,7 @@ export function Sidebar({
   const renderSidebarInner = (showCloseButton: boolean) => (
     <div className="h-full flex flex-col bg-surface border-r border-border">
       {/* Brand Header */}
-      <div className="h-16 px-4 border-b border-border-subtle flex items-center justify-between gap-2 shrink-0">
+      <div className="h-14 px-4 border-b border-border-subtle flex items-center justify-between gap-2 shrink-0">
         <Link to="/" onClick={onClose} className="min-w-0 focus:outline-none">
           <BrandMark variant="sidebar" />
         </Link>
@@ -162,13 +162,13 @@ export function Sidebar({
       {renderNavigation()}
 
       {/* Owner Session & Logout Footer */}
-      <div className="border-t border-border-subtle p-3 flex flex-col gap-2 shrink-0">
-        <div className="px-2.5 py-2 rounded-control bg-canvas border border-border-subtle flex items-center justify-between gap-2">
+      <div className="border-t border-border-subtle p-2.5 flex flex-col gap-2 shrink-0">
+        <div className="px-2.5 py-1.5 rounded-control bg-canvas border border-border-subtle flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-[12px] leading-[16px] font-semibold text-text-primary truncate">
+            <p className="text-[12px] leading-[15px] font-semibold text-text-primary truncate">
               Pemilik Usaha
             </p>
-            <p className="text-[11px] leading-[15px] text-text-secondary truncate">
+            <p className="text-[11px] leading-[14px] text-text-secondary truncate">
               @{username}
             </p>
           </div>
@@ -183,7 +183,7 @@ export function Sidebar({
           type="button"
           onClick={onLogout}
           disabled={isLoggingOut}
-          className="w-full flex items-center justify-center gap-2 rounded-control border border-border px-3 py-2 text-[13.5px] leading-[20px] font-semibold text-text-secondary hover:border-danger-border hover:bg-danger-soft hover:text-danger disabled:opacity-60 transition-colors"
+          className="w-full flex items-center justify-center gap-2 rounded-control border border-border px-3 py-1.5 text-[13px] leading-[18px] font-semibold text-text-secondary hover:border-danger-border hover:bg-danger-soft hover:text-danger disabled:opacity-60 transition-colors"
         >
           <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{isLoggingOut ? 'Keluar...' : 'Logout'}</span>
@@ -197,7 +197,7 @@ export function Sidebar({
       {/* Desktop Fixed Sidebar */}
       <aside
         data-testid="sidebar-desktop"
-        className="hidden lg:block lg:w-[260px] lg:shrink-0 lg:sticky lg:top-0 lg:h-screen no-print"
+        className="hidden lg:block lg:w-[248px] lg:shrink-0 lg:sticky lg:top-0 lg:h-screen no-print"
       >
         {renderSidebarInner(false)}
       </aside>
@@ -216,7 +216,7 @@ export function Sidebar({
             onClick={onClose}
             aria-hidden="true"
           />
-          <aside className="relative z-10 w-[280px] max-w-[85vw] h-full shadow-lg">
+          <aside className="relative z-10 w-[264px] max-w-[85vw] h-full shadow-lg">
             {renderSidebarInner(true)}
           </aside>
         </div>

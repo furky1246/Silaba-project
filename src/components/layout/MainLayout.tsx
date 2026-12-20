@@ -37,7 +37,7 @@ export function MainLayout() {
 
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Header */}
-        <header className="sticky top-0 z-20 h-16 bg-surface border-b border-border px-4 sm:px-6 flex items-center justify-between gap-3 no-print">
+        <header className="sticky top-0 z-20 h-14 bg-surface border-b border-border px-4 sm:px-6 flex items-center justify-between gap-3 no-print">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -50,18 +50,18 @@ export function MainLayout() {
 
             <div className="min-w-0">
               {routeMeta.section && (
-                <p className="text-[11px] leading-[14px] font-semibold uppercase tracking-[0.05em] text-text-secondary truncate">
+                <p className="text-[11px] leading-[13px] font-semibold uppercase tracking-[0.05em] text-text-secondary truncate">
                   {routeMeta.section}
                 </p>
               )}
-              <h1 className="text-[18px] leading-[24px] font-bold tracking-[-0.02em] text-text-primary truncate">
+              <h1 className="text-[17px] leading-[22px] font-bold tracking-[-0.02em] text-text-primary truncate">
                 {routeMeta.title}
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-control bg-canvas border border-border-subtle">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <div className="hidden sm:flex items-center gap-2 px-3 py-1 rounded-control bg-canvas border border-border-subtle">
               <span
                 className="h-2 w-2 rounded-full bg-success shrink-0"
                 aria-hidden="true"
@@ -88,7 +88,7 @@ export function MainLayout() {
         </header>
 
         {/* Main Content */}
-        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 min-w-0 p-4 sm:p-5 lg:p-6">
           <Outlet />
         </main>
       </div>
