@@ -9,6 +9,13 @@ import { StokBatchPage } from './pages/StokBatchPage';
 import { SupplierPage } from './pages/SupplierPage';
 import { PelangganPage } from './pages/PelangganPage';
 import { PelangganDetailPage } from './pages/PelangganDetailPage';
+import { PembelianBaruPage } from './pages/PembelianBaruPage';
+import { RiwayatPembelianPage } from './pages/RiwayatPembelianPage';
+import { DetailPembelianPage } from './pages/DetailPembelianPage';
+import { PenjualanBaruPage } from './pages/PenjualanBaruPage';
+import { RiwayatPenjualanPage } from './pages/RiwayatPenjualanPage';
+import { DetailTransaksiPage } from './pages/DetailTransaksiPage';
+import { PratinjauNotaPage } from './pages/PratinjauNotaPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 
 export function App() {
@@ -28,16 +35,16 @@ export function App() {
               <Route path="/barang/stok" element={<StokBatchPage />} />
 
               {/* Pembelian */}
-              <Route path="/pembelian/baru" element={<PlaceholderPage />} />
-              <Route path="/pembelian" element={<PlaceholderPage />} />
+              <Route path="/pembelian/baru" element={<PembelianBaruPage />} />
+              <Route path="/pembelian" element={<RiwayatPembelianPage />} />
               <Route path="/pembelian/supplier" element={<SupplierPage />} />
-              <Route path="/pembelian/:id" element={<PlaceholderPage />} />
+              <Route path="/pembelian/:id" element={<DetailPembelianPage />} />
 
               {/* Penjualan */}
-              <Route path="/penjualan/baru" element={<PlaceholderPage />} />
-              <Route path="/penjualan" element={<PlaceholderPage />} />
-              <Route path="/penjualan/:id" element={<PlaceholderPage />} />
-              <Route path="/penjualan/:id/nota" element={<PlaceholderPage />} />
+              <Route path="/penjualan/baru" element={<PenjualanBaruPage />} />
+              <Route path="/penjualan" element={<RiwayatPenjualanPage />} />
+              <Route path="/penjualan/:id" element={<DetailTransaksiPage />} />
+              <Route path="/penjualan/:id/nota" element={<PratinjauNotaPage />} />
 
               {/* Pelanggan */}
               <Route path="/pelanggan" element={<PelangganPage />} />

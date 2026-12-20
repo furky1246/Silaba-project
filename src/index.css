@@ -98,7 +98,22 @@
     display: none !important;
   }
 
+  html,
   body {
-    background-color: #ffffff;
+    background-color: #ffffff !important;
+    color: #17302f !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  main {
+    padding: 0 !important;
+  }
+
+  .nota-print-sheet {
+    border: none !important;
+    box-shadow: none !important;
+    max-width: 100% !important;
+    margin: 0 !important;
   }
 }
