@@ -74,6 +74,7 @@
 }
 
 @layer base {
+
   html,
   body {
     font-family: var(--font-sans);
@@ -116,4 +117,9 @@
     max-width: 100% !important;
     margin: 0 !important;
   }
+}
+
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
 }
