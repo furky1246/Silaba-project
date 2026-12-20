@@ -16,7 +16,9 @@ import { PenjualanBaruPage } from './pages/PenjualanBaruPage';
 import { RiwayatPenjualanPage } from './pages/RiwayatPenjualanPage';
 import { DetailTransaksiPage } from './pages/DetailTransaksiPage';
 import { PratinjauNotaPage } from './pages/PratinjauNotaPage';
-import { PlaceholderPage } from './pages/PlaceholderPage';
+import { KeuanganPage } from './pages/KeuanganPage';
+import { LaporanPage } from './pages/LaporanPage';
+import { PengaturanPage } from './pages/PengaturanPage';
 
 export function App() {
   return (
@@ -51,9 +53,9 @@ export function App() {
               <Route path="/pelanggan/:id" element={<PelangganDetailPage />} />
 
               {/* Keuangan, Laporan, Pengaturan */}
-              <Route path="/keuangan" element={<PlaceholderPage />} />
-              <Route path="/laporan" element={<PlaceholderPage />} />
-              <Route path="/pengaturan" element={<PlaceholderPage />} />
+              <Route path="/keuangan" element={<KeuanganPage />} />
+              <Route path="/laporan" element={<LaporanPage />} />
+              <Route path="/pengaturan" element={<PengaturanPage />} />
             </Route>
           </Route>
 
